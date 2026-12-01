@@ -10,21 +10,13 @@ import { Card, SectionHeader, Avatar } from '../../shared/components/ui';
 const QUICK_ACTIONS = [
   { id: '1', label: 'SOS', icon: 'alarm-light', color: Colors.danger, bg: Colors.dangerFaded, route: 'Emergency' },
   { id: '2', label: 'Check In', icon: 'map-marker-check', color: Colors.warning, bg: Colors.warningFaded, route: 'CheckInOut' },
-  { id: '3', label: 'Cari Tim', icon: 'account-group', color: Colors.primary, bg: Colors.primaryFaded, route: 'FindTeam' },
-  { id: '4', label: 'Forum', icon: 'forum', color: Colors.info, bg: Colors.infoFaded, route: 'Community' },
-  { id: '5', label: 'Map', icon: 'map', color: Colors.secondary, bg: Colors.secondaryFaded, route: 'Maps' },
-  { id: '6', label: 'Market', icon: 'storefront', color: Colors.accent, bg: Colors.accentFaded, route: 'Marketplace' },
+  { id: '3', label: 'Map', icon: 'map', color: Colors.secondary, bg: Colors.secondaryFaded, route: 'Maps' },
 ];
 
 const RECOMMENDATIONS = [
   { id: '1', name: 'Gunung Merbabu', match: '95%', reason: 'Level Intermediate, budget pas, cuaca cerah', difficulty: 5 },
   { id: '2', name: 'Gunung Prau', match: '88%', reason: 'Sunrise view terbaik, cocok pemula', difficulty: 3 },
   { id: '3', name: 'Gunung Lawu', match: '82%', reason: 'Jalur landai, banyak air, trek sepi', difficulty: 4 },
-];
-
-const RECENT_POSTS = [
-  { id: '1', title: 'Info Terbaru Jalur Cibodas', author: 'Ranger Budi', category: 'Info Jalur' },
-  { id: '2', title: 'Review Carrier Eiger 45L', author: 'DewiPendaki', category: 'Gear Review' },
 ];
 
 const DashboardScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
@@ -139,8 +131,7 @@ const DashboardScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
         {/* Recommendations */}
         <View style={styles.section}>
           <SectionHeader
-            title="Rekomendasi"
-            eyebrow="AI MATCH"
+            title="Rekomendasi Gunung"
             actionLabel="Lihat semua"
             onAction={() => navigation.navigate('Maps')}
           />
@@ -182,36 +173,6 @@ const DashboardScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
               </TouchableOpacity>
             ))}
           </ScrollView>
-        </View>
-
-        {/* Forum posts */}
-        <View style={styles.section}>
-          <SectionHeader
-            title="Forum Terbaru"
-            actionLabel="Lihat semua"
-            onAction={() => navigation.navigate('Community')}
-          />
-          <Card padded={false} style={styles.postsCard}>
-            {RECENT_POSTS.map((item, index) => (
-              <TouchableOpacity
-                key={item.id}
-                style={[styles.postRow, index > 0 && styles.postRowBorder]}
-                onPress={() => navigation.navigate('ThreadDetail', { thread: item })}
-                activeOpacity={0.7}
-              >
-                <Avatar name={item.author} size={38} />
-                <View style={styles.postInfo}>
-                  <Text style={styles.postTitle} numberOfLines={1}>
-                    {item.title}
-                  </Text>
-                  <Text style={styles.postMeta}>
-                    {item.author} · {item.category}
-                  </Text>
-                </View>
-                <Icon name="chevron-right" size={20} color={Colors.textTertiary} />
-              </TouchableOpacity>
-            ))}
-          </Card>
         </View>
       </ScrollView>
     </View>

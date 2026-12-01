@@ -6,7 +6,7 @@ import { Card, Button, SectionHeader } from '../../shared/components/ui';
 
 const { width } = Dimensions.get('window');
 
-const TABS = ['Rute', 'Cuaca', 'Perizinan', 'Review'];
+const TABS = ['Rute', 'Cuaca', 'Perizinan'];
 
 const getDifficultyColor = (level: number) => {
   if (level <= 3) return Colors.success;
@@ -184,34 +184,6 @@ const MountainDetailScreen: React.FC<{ navigation: any; route: any }> = ({ navig
             <Button title="Ajukan Perizinan" size="lg" style={styles.applyBtn} />
           </View>
         )}
-
-        {activeTab === 'Review' && (
-          <View>
-            {[1, 2, 3].map(i => (
-              <Card key={i} style={styles.reviewCard}>
-                <View style={styles.reviewHeader}>
-                  <View style={styles.reviewAvatar}>
-                    <Icon name="person" size={18} color={Colors.primary} />
-                  </View>
-                  <View style={styles.reviewInfo}>
-                    <Text style={styles.reviewName}>Pendaki {i}</Text>
-                    <Text style={styles.reviewDate}>12 Mar 2024</Text>
-                  </View>
-                  <View style={styles.stars}>
-                    <Icon name="star" size={14} color={Colors.warning} />
-                    <Icon name="star" size={14} color={Colors.warning} />
-                    <Icon name="star" size={14} color={Colors.warning} />
-                    <Icon name="star" size={14} color={Colors.warning} />
-                    <Icon name="star" size={14} color={Colors.warning} />
-                  </View>
-                </View>
-                <Text style={styles.reviewText}>
-                  Pendakian luar biasa! Jalur terawat, pemandangan indah dari puncak. Pastikan bawa jaket tebal karena dingin banget.
-                </Text>
-              </Card>
-            ))}
-          </View>
-        )}
       </View>
     </ScrollView>
   );
@@ -306,22 +278,6 @@ const styles = StyleSheet.create({
   permitsRequired: { ...Typography.body2, color: Colors.textSecondary, marginTop: 4 },
   permitsInfo: { ...Typography.caption, color: Colors.textSecondary, marginTop: 2 },
   applyBtn: { marginTop: Spacing.sm },
-
-  reviewCard: { marginBottom: Spacing.sm },
-  reviewHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: Spacing.sm, gap: Spacing.sm },
-  reviewAvatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: Colors.primaryFaded,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  reviewInfo: { flex: 1 },
-  reviewName: { ...Typography.subtitle2, color: Colors.text, fontWeight: '700' },
-  reviewDate: { ...Typography.caption, color: Colors.textSecondary },
-  stars: { flexDirection: 'row', gap: 1 },
-  reviewText: { ...Typography.body2, color: Colors.text, lineHeight: 20 },
 });
 
 export default MountainDetailScreen;

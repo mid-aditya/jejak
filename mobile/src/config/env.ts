@@ -13,9 +13,6 @@ const DevConfig = {
   MAPBOX_STYLE_URL: 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json',
   featureFlags: {
     skipAuth: true, // Dev only: seed a mock session, bypass the login flow
-    enableMarketplace: true,
-    enableForum: true,
-    enableFindTeam: true,
     enableSOS: true,
     enableOfflineMaps: true,
     enableWeatherOverlay: true,
@@ -31,9 +28,6 @@ const ProdConfig = {
   MAPBOX_STYLE_URL: 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json',
   featureFlags: {
     skipAuth: false,
-    enableMarketplace: true,
-    enableForum: true,
-    enableFindTeam: true,
     enableSOS: true,
     enableOfflineMaps: true,
     enableWeatherOverlay: true,
@@ -44,15 +38,12 @@ const ProdConfig = {
 
 export interface FeatureFlags {
   skipAuth: boolean;
-  enableMarketplace: boolean;
-  enableForum: boolean;
-  enableFindTeam: boolean;
   enableSOS: boolean;
   enableOfflineMaps: boolean;
   enableWeatherOverlay: boolean;
   enableBiometricAuth: boolean;
   enableLivenessDetection: boolean;
-}
+};;
 
 export interface Environment {
   API_BASE_URL: string;

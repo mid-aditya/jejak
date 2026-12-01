@@ -48,7 +48,6 @@ const WAYPOINTS = [
 
 const TripDetailScreen: React.FC<{ navigation: any; route: any }> = ({ navigation, route }) => {
   const trip = (route.params as any)?.trip;
-  const [showGPX, setShowGPX] = useState(false);
 
   const handleShare = async () => {
     try {
@@ -57,11 +56,6 @@ const TripDetailScreen: React.FC<{ navigation: any; route: any }> = ({ navigatio
         title: 'Trip Pendakian',
       });
     } catch {}
-  };
-
-  const handleExportGPX = () => {
-    // pon
-    setShowGPX(true);
   };
 
   const total = TRIP_DETAIL;
@@ -80,8 +74,6 @@ const TripDetailScreen: React.FC<{ navigation: any; route: any }> = ({ navigatio
             { id: 'summit', coordinate: BREADCRUMB[BREADCRUMB.length - 1], title: 'Puncak', type: 'mountain' as const },
           ]}
           showUserLocation={false}
-          showBreadcrumb={showGPX}
-          breadcrumbTrail={showGPX ? BREADCRUMB as any : []}
         />
         <View style={styles.mapOverlay}>
           <View style={styles.statusBadge}>
@@ -131,53 +123,29 @@ const TripDetailScreen: React.FC<{ navigation: any; route: any }> = ({ navigatio
         </Card>
       </View>
 
-      {/* Time toggle */}
-      <View style={styles.toggleRow}>
-        <TouchableOpacity
-          style={[styles.toggleBtn, showGPX && styles.toggleBtnActive]}
-          onPress={() => setShowGPX(false)}
-          activeOpacity={0.7}
-        >
-          <Icon name="list" size={16} color={!showGPX ? Colors.textInverse : Colors.textSecondary} />
-          <Text style={[styles.toggleText, !showGPX && styles.toggleTextActive]}>Timeline</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.toggleBtn, showGPX && styles.toggleBtnActive]}
-          onPress={() => setShowGPX(true)}
-          activeOpacity={0.7}
-        >
-          <Icon name="map" size={16} color={showGPX ? Colors.textInverse : Colors.textSecondary} />
-          <Text style={[styles.toggleText, showGPX && styles.toggleTextActive]}>Peta Track</Text>
-        </TouchableOpacity>
-      </View>
-
       {/* Timeline */}
-      {!showGPX && (
-        <View style={styles.section}>
-          <SectionHeader title="Timeline Pendakian" />
-          {WAYPOINTS.map((wp, idx) => (
-            <View key={idx} style={styles.wpRow}>
-              <View style={styles.wpTimeline}>
-                <View style={[styles.wpDot, idx === 0 && styles.wpDotStart, idx === WAYPOINTS.length - 1 && styles.wpDotEnd]} />
-                {idx < WAYPOINTS.length - 1 && <View style={styles.wpLine} />}
-              </View>
-              <View style={styles.wpContent}>
-                <Text style={styles.wpName}>{wp.name}</Text>
-                <Text style={styles.wpMeta}>{wp.time} · {wp.elevation} mdpl</Text>
-              </View>
-              <View style={[styles.wpElevation, { backgroundColor: Colors.primaryFaded }]}>
-                <Text style={styles.wpElevationText}>{wp.elevation}mdpl</Text>
-              </View>
+      <View style={styles.section}>
+        <SectionHeader title="Timeline Pendakian" />
+        {WAYPOINTS.map((wp, idx) => (
+          <View key={idx} style={styles.wpRow}>
+            <View style={styles.wpTimeline}>
+              <View style={[styles.wpDot, idx === 0 && styles.wpDotStart, idx === WAYPOINTS.length - 1 && styles.wpDotEnd]} />
+              {idx < WAYPOINTS.length - 1 && <View style={styles.wpLine} />}
             </View>
-          ))}
-        </View>
-      )}
+            <View style={styles.wpContent}>
+              <Text style={styles.wpName}>{wp.name}</Text>
+              <Text style={styles.wpMeta}>{wp.time} · {wp.elevation} mdpl</Text>
+            </View>
+            <View style={[styles.wpElevation, { backgroundColor: Colors.primaryFaded }]}>
+              <Text style={styles.wpElevationText}>{wp.elevation}mdpl</Text>
+            </View>
+          </View>
+        ))}
+      </View>
 
       {/* Actions */}
       <View style={styles.actions}>
         <Button title="Bagikan Trip" icon="share" variant="outline" onPress={handleShare} style={styles.actionBtn} />
-        <Button title="Export GPX" icon="file-download" variant="outline" onPress={handleExportGPX} style={styles.actionBtn} />
-        <Button title="Lihat di Maps" icon="map" onPress={() => setShowGPX(true)} style={styles.actionBtn} />
       </View>
 
       {/* Weather recap */}
@@ -243,29 +211,6 @@ const styles = StyleSheet.create({
   statCard: { width: (width - Spacing.screenPadding * 2 - Spacing.sm * 3) / 4, alignItems: 'center', padding: Spacing.sm },
   statValue: { ...Typography.subtitle2, color: Colors.text, fontWeight: '800', marginTop: 4 },
   statLabel: { ...Typography.caption, color: Colors.textSecondary, fontSize: 10 },
-
-  toggleRow: {
-    flexDirection: 'row',
-    marginHorizontal: Spacing.screenPadding,
-    backgroundColor: Colors.surface,
-    borderRadius: BorderRadius.md,
-    padding: 4,
-    gap: 4,
-    marginBottom: Spacing.md,
-    ...Shadows.sm,
-  },
-  toggleBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: Spacing.sm,
-    borderRadius: BorderRadius.sm,
-    gap: 4,
-  },
-  toggleBtnActive: { backgroundColor: Colors.primary },
-  toggleText: { ...Typography.buttonSmall, color: Colors.textSecondary },
-  toggleTextActive: { color: Colors.textInverse, fontWeight: '700' },
 
   section: { paddingHorizontal: Spacing.screenPadding },
   wpRow: { flexDirection: 'row', marginBottom: Spacing.sm },

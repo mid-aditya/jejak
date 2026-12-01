@@ -79,13 +79,6 @@ const ProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   };
 
   const skillLevels: SkillLevel[] = ['beginner', 'intermediate', 'advanced', 'expert'];
-  const badges = user?.badges?.length
-    ? user.badges
-    : [
-        { id: '1', name: 'First Summit', icon: 'terrain' },
-        { id: '2', name: 'Safety First', icon: 'check-decagram' },
-        { id: '3', name: 'Eco Warrior', icon: 'leaf' },
-      ];
 
   const tripHistory = [
     { id: 1, mountain: 'Gunung Gede', date: '2024-03-15', status: 'Selesai', height: 2958 },
@@ -99,7 +92,6 @@ const ProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
 
   const stats = [
     { label: 'Pendakian', value: String(tripHistory.length), icon: 'terrain', color: Colors.primary, bg: Colors.primaryFaded },
-    { label: 'Lencana', value: String(badges.length), icon: 'trophy', color: Colors.accent, bg: Colors.accentFaded },
     { label: 'Level', value: String(level), icon: 'shield-check', color: Colors.info, bg: Colors.infoFaded },
   ];
 
@@ -257,24 +249,6 @@ const ProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
             <TextInput style={[styles.input, styles.multiline, styles.inputLast]} value={medicalInfo.medications} onChangeText={t => setMedicalInfo({ ...medicalInfo, medications: t })} placeholder="Obat yang Dikonsumsi" placeholderTextColor={Colors.textTertiary} multiline />
           </>
         )}
-      </Card>
-
-      {/* Lencana */}
-      <Card style={styles.card}>
-        <View style={styles.cardHeaderRow}>
-          <Text style={styles.cardTitle}>Lencana</Text>
-          <Text style={styles.cardSub}>{badges.length} diperoleh</Text>
-        </View>
-        <View style={styles.badgeGrid}>
-          {badges.map((badge: any) => (
-            <View key={badge.id} style={styles.badgeItem}>
-              <View style={styles.badgeIconCircle}>
-                <Icon name={badge.icon} size={26} color={Colors.primary} />
-              </View>
-              <Text style={styles.badgeName} numberOfLines={1}>{badge.name}</Text>
-            </View>
-          ))}
-        </View>
       </Card>
 
       {/* Riwayat Pendakian */}
@@ -452,18 +426,6 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.sm,
   },
   lockText: { ...Typography.caption, color: Colors.primary, fontWeight: '700' },
-
-  badgeGrid: { flexDirection: 'row', gap: Spacing.md, marginTop: Spacing.xs },
-  badgeItem: { alignItems: 'center', width: 72, gap: 4 },
-  badgeIconCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: Colors.primaryFaded,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  badgeName: { ...Typography.caption, color: Colors.textSecondary, textAlign: 'center', fontWeight: '600' },
 
   tripList: { gap: Spacing.sm, marginTop: Spacing.xs },
   tripRow: {
