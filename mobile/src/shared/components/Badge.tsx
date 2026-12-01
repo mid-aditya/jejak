@@ -1,5 +1,6 @@
 import React from "react";
 import { View, Text, StyleSheet, Platform } from "react-native";
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { Colors, Typography, Spacing, BorderRadius } from "../../config/theme";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -16,9 +17,9 @@ const LEVEL_CONFIG: Record<
   BadgeLevel,
   { label: string; color: string; icon: string }
 > = {
-  1: { label: "Level 1", color: Colors.badgeBronze, icon: "🟤" },
-  2: { label: "Level 2", color: Colors.badgeSilver, icon: "⚪" },
-  3: { label: "Level 3", color: Colors.badgeGold, icon: "🟡" },
+  1: { label: "Level 1", color: Colors.badgeBronze, icon: "medal" },
+  2: { label: "Level 2", color: Colors.badgeSilver, icon: "medal" },
+  3: { label: "Level 3", color: Colors.badgeGold, icon: "medal" },
 };
 
 const Badge: React.FC<BadgeProps> = ({
@@ -51,9 +52,11 @@ const Badge: React.FC<BadgeProps> = ({
           },
         ]}
       >
-        <Text style={[styles.icon, { fontSize: iconSize }]}>
-          {verified ? "✓" : config.icon}
-        </Text>
+        <Icon
+          name={verified ? "check" : config.icon}
+          size={iconSize}
+          color={Colors.textInverse}
+        />
       </View>
       {showLabel && (
         <Text style={[styles.label, { fontSize }]}>{config.label}</Text>
@@ -92,10 +95,6 @@ const styles = StyleSheet.create({
         elevation: 2,
       },
     }),
-  },
-  icon: {
-    fontWeight: "700",
-    color: Colors.textInverse,
   },
   label: {
     color: Colors.textSecondary,

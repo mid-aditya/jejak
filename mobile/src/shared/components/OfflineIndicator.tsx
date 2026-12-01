@@ -7,6 +7,7 @@ import {
   Animated,
 } from 'react-native';
 import { useAppSelector } from '../store';
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../config/theme';
 
 interface OfflineIndicatorProps {
@@ -27,7 +28,7 @@ const OfflineIndicator: React.FC<OfflineIndicatorProps> = ({
     if (isSyncing) {
       return {
         backgroundColor: Colors.info,
-        icon: '🔄',
+        icon: 'sync',
         text: 'Menyinkronkan...',
         show: true,
       };
@@ -35,7 +36,7 @@ const OfflineIndicator: React.FC<OfflineIndicatorProps> = ({
     if (!isOnline) {
       return {
         backgroundColor: Colors.warning,
-        icon: '📡',
+        icon: 'wifi-off',
         text: 'Offline - perubahan akan tersimpan',
         show: true,
       };
@@ -43,7 +44,7 @@ const OfflineIndicator: React.FC<OfflineIndicatorProps> = ({
     if (queueCount > 0) {
       return {
         backgroundColor: Colors.accent,
-        icon: '⏳',
+        icon: 'progress-clock',
         text: `${queueCount} perubahan menunggu sinkronisasi`,
         show: true,
       };
@@ -51,7 +52,7 @@ const OfflineIndicator: React.FC<OfflineIndicatorProps> = ({
     if (syncStatus === 'success') {
       return {
         backgroundColor: Colors.success,
-        icon: '✅',
+        icon: 'check-circle',
         text: 'Tersinkronisasi',
         show: false, // Auto-hide after sync
       };
@@ -59,7 +60,7 @@ const OfflineIndicator: React.FC<OfflineIndicatorProps> = ({
     if (syncStatus === 'failed') {
       return {
         backgroundColor: Colors.danger,
-        icon: '⚠️',
+        icon: 'alert-circle',
         text: 'Sinkronisasi gagal',
         show: true,
       };
@@ -72,7 +73,9 @@ const OfflineIndicator: React.FC<OfflineIndicatorProps> = ({
   return (
     <View style={[styles.container, { backgroundColor: statusConfig.backgroundColor }]}>
       <View style={styles.content}>
-        <Text style={styles.icon}>{statusConfig.icon}</Text>
+        {!!statusConfig.icon && (
+          <Icon name={statusConfig.icon} size={14} color={Colors.textInverse} style={styles.icon} />
+        )}
         <Text style={styles.text}>{statusConfig.text}</Text>
 
         {isSyncing && (
@@ -102,7 +105,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   icon: {
-    fontSize: 14,
     marginRight: Spacing.xs,
   },
   text: {

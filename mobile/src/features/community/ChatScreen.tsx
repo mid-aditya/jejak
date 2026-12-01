@@ -66,7 +66,7 @@ const ChatScreen: React.FC<{ navigation: any; route: any }> = ({
     setTimeout(() => {
       const replyMsg: ChatMessage = {
         id: `${Date.now()}`,
-        text: 'Oke, noted! Sampai ketemu di basecamp ya! 🏔️',
+        text: 'Oke, noted! Sampai ketemu di basecamp ya!',
         sender: 'other',
         senderName: params?.team?.host ?? 'Fitri Hiker',
         timestamp: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),

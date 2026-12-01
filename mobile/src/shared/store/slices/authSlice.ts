@@ -60,6 +60,26 @@ export interface User {
   updatedAt: string;
 }
 
+// Dev-only placeholder so the UI can render without the auth flow
+// (gated by `__DEV__ && featureFlags.skipAuth`). Clearly not a real account.
+export const DEV_MOCK_USER: User = {
+  id: 'dev-user',
+  email: 'dev@jejak.local',
+  phone: '',
+  fullName: 'Dev Pendaki',
+  skillLevel: 'beginner',
+  verificationLevel: 0,
+  emailVerified: false,
+  phoneVerified: false,
+  ktpVerified: false,
+  certificateVerified: false,
+  emergencyContacts: [],
+  badges: [],
+  history: [],
+  createdAt: new Date(0).toISOString(),
+  updatedAt: new Date(0).toISOString(),
+};
+
 export interface AuthCredentials {
   email: string;
   password: string;

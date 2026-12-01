@@ -279,7 +279,7 @@ class NotificationService {
       PushNotification.localNotificationSchedule({
         id: `trip_reminder_${tripId}`,
         channelId: this.channelId,
-        title: '🏔️ Trip Tomorrow',
+        title: 'Trip Tomorrow',
         message: `Don't forget! Your trip to ${mountainName} is tomorrow. Check your gear and weather conditions.`,
         date: reminderDate,
         importance: 'high',

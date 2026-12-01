@@ -7,6 +7,7 @@ import {
   StyleSheet,
   StatusBar,
 } from 'react-native';
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { Colors, Typography, Spacing, Shadows } from '../../config/theme';
 
 interface LoadingScreenProps {
@@ -77,7 +78,7 @@ const LoadingScreen: React.FC<LoadingScreenProps> = ({
       >
         {/* Mountain Logo */}
         <View style={styles.logoContainer}>
-          <Text style={styles.logoIcon}>🏔️</Text>
+          <Icon name="image-filter-hdr" size={54} color={Colors.textInverse} />
         </View>
 
         {/* App Name */}
@@ -137,9 +138,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: Spacing.lg,
   },
-  logoIcon: {
-    fontSize: 50,
-  },
+
   title: {
     ...Typography.h1,
     color: Colors.textInverse,

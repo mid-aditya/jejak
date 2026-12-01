@@ -30,7 +30,7 @@ const CreateListingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
 
   const handleSubmit = () => {
     if (!isValid) return;
-    Alert.alert('✅ Listing Dibuat', 'Item Anda akan ditinjau dalam 24 jam.', [
+    Alert.alert('Listing Dibuat', 'Item Anda akan ditinjau dalam 24 jam.', [
       { text: 'OK', onPress: () => navigation.goBack() },
     ]);
   };

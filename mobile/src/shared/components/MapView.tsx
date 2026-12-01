@@ -3,13 +3,36 @@ import { View, Text, StyleSheet, ViewStyle } from "react-native";
 import MapboxGL, {
   LineLayerStyle,
 } from "@react-native-mapbox-gl/maps";
-import { MAPBOX_STYLE_URL } from "../../config/env";
+import Icon from "react-native-vector-icons/MaterialCommunityIcons";
 import { Colors, Typography, Spacing } from "../../config/theme";
 import type { Location } from "../store/slices/emergencySlice";
 
 // CartoDB free tiles don't need a Mapbox token. If token is needed later,
 // set MAPBOX_TOKEN in env.ts. Empty token works with CartoDB.
 MapboxGL.setAccessToken('');
+
+// Pure OpenStreetMap raster tiles — no Mapbox token, no API key.
+// ponytail: uses the public OSM tile server (fine for dev/demo). For production
+// traffic, self-host tiles or use a paid OSM-based provider to respect
+// https://operations.osmfoundation.org/policies/tiles
+const OSM_STYLE = {
+  version: 8,
+  name: "OSM",
+  sources: {
+    osm: {
+      type: "raster",
+      tiles: [
+        "https://a.tile.openstreetmap.org/{z}/{x}/{y}.png",
+        "https://b.tile.openstreetmap.org/{z}/{x}/{y}.png",
+        "https://c.tile.openstreetmap.org/{z}/{x}/{y}.png",
+      ],
+      tileSize: 256,
+      maxzoom: 19,
+      attribution: "© OpenStreetMap contributors",
+    },
+  },
+  layers: [{ id: "osm", type: "raster", source: "osm" }],
+} as const;
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 // Accept either a GeoJSON position tuple [lng, lat] or a {latitude, longitude}
@@ -50,6 +73,7 @@ export interface MapViewProps {
   showUserLocation?: boolean;
   showBreadcrumb?: boolean;
   breadcrumbTrail?: Location[];
+  gpxTrack?: Coordinate[];
   offlineRegion?: OfflineRegion | null;
   markers?: MapMarker[];
   dangerZones?: DangerZone[];
@@ -66,6 +90,7 @@ const MapView: React.FC<MapViewProps> = ({
   showUserLocation = false,
   showBreadcrumb = false,
   breadcrumbTrail = [],
+  gpxTrack = [],
   offlineRegion = null,
   markers = [],
   dangerZones = [],
@@ -76,8 +101,6 @@ const MapView: React.FC<MapViewProps> = ({
 }) => {
   const cameraRef = React.useRef<MapboxGL.Camera>(null);
   const [mapError, setMapError] = useState<string | null>(null);
-
-  const defaultStyleURL = MAPBOX_STYLE_URL;
 
   // Layer styles
   const breadcrumbLayerStyle: LineLayerStyle = useMemo(
@@ -147,6 +170,24 @@ const MapView: React.FC<MapViewProps> = ({
     };
   }, [showBreadcrumb, breadcrumbTrail]);
 
+  // GPX track as a bold route line on top of the basemap
+  const gpxGeoJSON = useMemo(() => {
+    if (gpxTrack.length < 2) return null;
+    return {
+      type: "FeatureCollection" as const,
+      features: [
+        {
+          type: "Feature" as const,
+          properties: {},
+          geometry: {
+            type: "LineString" as const,
+            coordinates: gpxTrack.map(toGeoPosition),
+          },
+        },
+      ],
+    };
+  }, [gpxTrack]);
+
   // Convert danger zones to GeoJSON
   const dangerGeoJSON = useMemo(() => {
     if (dangerZones.length === 0) return null;
@@ -168,14 +209,13 @@ const MapView: React.FC<MapViewProps> = ({
     <View style={[styles.container, style]}>
       {mapError ? (
         <View style={styles.errorContainer}>
-          <Text style={styles.errorIcon}>🗺️</Text>
           <Text style={styles.errorText}>Peta tidak tersedia</Text>
           <Text style={styles.errorSub}>{mapError}</Text>
         </View>
       ) : (
       <MapboxGL.MapView
         style={styles.map}
-        styleURL={defaultStyleURL}
+        styleJSON={JSON.stringify(OSM_STYLE)}
         logoEnabled={false}
         compassEnabled={true}
         attributionEnabled={false}
@@ -211,7 +251,6 @@ const MapView: React.FC<MapViewProps> = ({
                 : marker.type === "water"
                   ? Colors.waterSource
                   : Colors.accent);
-          const emoji = marker.icon || (marker.type === "mountain" ? "🏔️" : "📍");
           return (
             // @ts-ignore - PointAnnotation children work at runtime for custom icons
             <MapboxGL.PointAnnotation
@@ -222,7 +261,7 @@ const MapView: React.FC<MapViewProps> = ({
               onSelected={() => onMarkerPress?.(marker.id)}
             >
               <View style={[styles.marker, { backgroundColor: markerBg }]}>
-                <Text style={styles.markerIcon}>{emoji}</Text>
+                <View style={styles.markerInner} />
               </View>
             </MapboxGL.PointAnnotation>
           );
@@ -237,6 +276,22 @@ const MapView: React.FC<MapViewProps> = ({
             <MapboxGL.LineLayer
               id="breadcrumb-layer"
               style={breadcrumbLayerStyle}
+            />
+          </MapboxGL.ShapeSource>
+        )}
+
+        {/* GPX track */}
+        {gpxGeoJSON && (
+          <MapboxGL.ShapeSource id="gpx-source" shape={gpxGeoJSON}>
+            <MapboxGL.LineLayer
+              id="gpx-layer"
+              style={{
+                lineColor: Colors.primary,
+                lineWidth: 4,
+                lineOpacity: 0.9,
+                lineCap: "round",
+                lineJoin: "round",
+              }}
             />
           </MapboxGL.ShapeSource>
         )}
@@ -287,9 +342,11 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
-  markerIcon: {
-    fontSize: 14,
-    textAlign: "center",
+  markerInner: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: "#FFFFFF",
   },
   errorContainer: {
     flex: 1,
@@ -297,10 +354,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     padding: Spacing.lg,
-  },
-  errorIcon: {
-    fontSize: 40,
-    marginBottom: Spacing.sm,
   },
   errorText: {
     ...Typography.subtitle1,

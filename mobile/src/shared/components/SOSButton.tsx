@@ -10,6 +10,7 @@ import {
   Alert,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useAppDispatch, useAppSelector } from '../store';
 import { triggerSOS, selectIsSOSActive, startSOSCountdown, decrementCountdown, clearSOSCountdown } from '../store/slices/emergencySlice';
 import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../config/theme';
@@ -248,13 +249,13 @@ const SOSButton: React.FC<SOSButtonProps> = ({ onPress, disabled = false }) => {
             active && { opacity: pulseAnim, transform: [{ scale: pulseAnim }] },
           ]}
         />
-        <Text style={styles.icon}>🆘</Text>
+        <Icon name="alarm-light" size={26} color={Colors.textInverse} />
         <Text style={styles.label}>SOS</Text>
       </TouchableOpacity>
 
       {active && (
         <View style={styles.statusContainer}>
-          <Text style={styles.statusDot}>🔴</Text>
+          <View style={styles.statusDot} />
           <Text style={styles.statusText}>
             {countdown > 0
               ? 'Mengaktifkan...'
@@ -306,9 +307,6 @@ const styles = StyleSheet.create({
     borderRadius: (Spacing.sosButtonSize + 10) / 2,
     backgroundColor: Colors.sos,
     opacity: 0.3,
-  },
-  icon: {
-    fontSize: 24,
   },
   label: {
     color: Colors.textInverse,
@@ -365,7 +363,10 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   statusDot: {
-    fontSize: 8,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: Colors.danger,
     marginRight: 4,
   },
   statusText: {

@@ -34,7 +34,9 @@ const styles = StyleSheet.create({
   base: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 4,
+    minHeight: 40,
     paddingVertical: 8,
     paddingHorizontal: 14,
     borderRadius: BorderRadius.round,

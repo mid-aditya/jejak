@@ -2,10 +2,11 @@ import React, { useEffect } from 'react';
 import { createStackNavigator } from '@react-navigation/stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { StyleSheet } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Ionicons';
 
 import { useAppSelector, useAppDispatch } from '../shared/store';
-import { selectIsAuthenticated } from '../shared/store/slices/authSlice';
+import { selectIsAuthenticated, setCredentials, DEV_MOCK_USER } from '../shared/store/slices/authSlice';
 import { startNetworkMonitoring } from '../shared/store/slices/offlineSlice';
 import { Colors, Typography, Spacing, Shadows } from '../config/theme';
 import { featureFlags } from '../config/env';
@@ -115,27 +116,29 @@ const MarketplaceNavigator: React.FC = () => (
 );
 
 // ── Main Tab Navigator ────────────────────────────────────────────────────────
-const TabNavigator: React.FC = () => (
+const TabNavigator: React.FC = () => {
+  const insets = useSafeAreaInsets();
+  return (
   <Tab.Navigator
     screenOptions={({ route }) => ({
-      tabBarIcon: ({ focused, color, size }) => (
-        <Icon name={getTabIcon(route.name, focused)} size={size} color={color} />
+      tabBarIcon: ({ focused, color }) => (
+        <Icon name={getTabIcon(route.name, focused)} size={22} color={color} />
       ),
       tabBarActiveTintColor: Colors.primary,
       tabBarInactiveTintColor: Colors.textTertiary,
       tabBarStyle: {
         backgroundColor: Colors.surface,
-        borderTopWidth: 1,
-        borderTopColor: Colors.border,
-        height: 68,
+        borderTopWidth: 0,
+        height: 56 + insets.bottom,
         paddingTop: 8,
-        paddingBottom: 10,
-        borderTopLeftRadius: 20,
-        borderTopRightRadius: 20,
-        ...Shadows.sm,
+        paddingBottom: insets.bottom > 0 ? insets.bottom : 8,
+        borderTopLeftRadius: 22,
+        borderTopRightRadius: 22,
+        ...Shadows.md,
       },
       tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
       headerShown: true,
+      headerShadowVisible: false,
       headerStyle: {
         backgroundColor: Colors.surface,
         elevation: 0,
@@ -146,7 +149,7 @@ const TabNavigator: React.FC = () => (
       headerTitleStyle: { ...Typography.subtitle1, color: Colors.text, fontWeight: '700' },
     })}
   >
-    <Tab.Screen name="Home" component={DashboardScreen} options={{ title: 'Beranda' }} />
+    <Tab.Screen name="Home" component={DashboardScreen} options={{ title: 'Beranda', headerShown: false }} />
     <Tab.Screen name="Maps" component={MapsScreen} options={{ title: 'Peta' }} />
     {featureFlags.enableForum && (
       <Tab.Screen name="Community" component={CommunityNavigator} options={{ title: 'Komunitas', headerShown: false }} />
@@ -156,19 +159,35 @@ const TabNavigator: React.FC = () => (
     )}
     <Tab.Screen name="Profile" component={ProfileScreen} options={{ title: 'Profil' }} />
   </Tab.Navigator>
-);
+  );
+};
 
 // ── Root Navigator ────────────────────────────────────────────────────────────
 const AppNavigator: React.FC = () => {
   const dispatch = useAppDispatch();
   const isAuthenticated = useAppSelector(selectIsAuthenticated);
   const isRehydrating = useAppSelector((s) => s.auth.isRehydrating);
+  const hasUser = useAppSelector((s) => Boolean(s.auth.user));
+  const bypassAuth = __DEV__ && featureFlags.skipAuth;
+  const authed = isAuthenticated || bypassAuth;
 
   useEffect(() => {
     dispatch(startNetworkMonitoring());
   }, [dispatch]);
 
-  if (isRehydrating) return null;
+  // Dev-only: seed a mock session so screens render without the auth flow.
+  useEffect(() => {
+    if (bypassAuth && !isRehydrating && !hasUser) {
+      dispatch(
+        setCredentials({
+          user: DEV_MOCK_USER,
+          tokens: { accessToken: 'dev', refreshToken: 'dev' },
+        }),
+      );
+    }
+  }, [bypassAuth, isRehydrating, hasUser, dispatch]);
+
+  if (isRehydrating || (bypassAuth && !hasUser)) return null;
 
   return (
     <>
@@ -179,7 +198,7 @@ const AppNavigator: React.FC = () => {
           cardStyle: { backgroundColor: Colors.background },
         }}
       >
-        {!isAuthenticated ? (
+        {!authed ? (
           <Stack.Screen name="Auth" component={AuthNavigator} />
         ) : (
           <>

@@ -53,7 +53,7 @@ const TripDetailScreen: React.FC<{ navigation: any; route: any }> = ({ navigatio
   const handleShare = async () => {
     try {
       await Share.share({
-        message: `Saya baru saja menyelesaikan pendakian ${trip?.mountain ?? TRIP_DETAIL.mountain} via ${trip?.route ?? TRIP_DETAIL.route} menggunakan @JejakApp! 🏔️ https://jejak.id/trip/${trip?.id ?? 'demo'}`,
+        message: `Saya baru saja menyelesaikan pendakian ${trip?.mountain ?? TRIP_DETAIL.mountain} via ${trip?.route ?? TRIP_DETAIL.route} menggunakan @JejakApp! https://jejak.id/trip/${trip?.id ?? 'demo'}`,
         title: 'Trip Pendakian',
       });
     } catch {}
@@ -76,8 +76,8 @@ const TripDetailScreen: React.FC<{ navigation: any; route: any }> = ({ navigatio
           zoomLevel={13}
           style={styles.map}
           markers={[
-            { id: 'start', coordinate: BREADCRUMB[0], title: 'Start', icon: '🚩', type: 'custom' as const },
-            { id: 'summit', coordinate: BREADCRUMB[BREADCRUMB.length - 1], title: 'Puncak', icon: '⛰️', type: 'mountain' as const },
+            { id: 'start', coordinate: BREADCRUMB[0], title: 'Start', type: 'custom' as const },
+            { id: 'summit', coordinate: BREADCRUMB[BREADCRUMB.length - 1], title: 'Puncak', type: 'mountain' as const },
           ]}
           showUserLocation={false}
           showBreadcrumb={showGPX}

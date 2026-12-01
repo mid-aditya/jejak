@@ -12,6 +12,7 @@ const DevConfig = {
   SOCKET_URL: 'https://dev-socket.jejak.id',
   MAPBOX_STYLE_URL: 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json',
   featureFlags: {
+    skipAuth: true, // Dev only: seed a mock session, bypass the login flow
     enableMarketplace: true,
     enableForum: true,
     enableFindTeam: true,
@@ -29,6 +30,7 @@ const ProdConfig = {
   SOCKET_URL: 'https://socket.jejak.id',
   MAPBOX_STYLE_URL: 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json',
   featureFlags: {
+    skipAuth: false,
     enableMarketplace: true,
     enableForum: true,
     enableFindTeam: true,
@@ -41,6 +43,7 @@ const ProdConfig = {
 };
 
 export interface FeatureFlags {
+  skipAuth: boolean;
   enableMarketplace: boolean;
   enableForum: boolean;
   enableFindTeam: boolean;

@@ -74,7 +74,7 @@ const AppContent: React.FC = () => {
       <SafeAreaProvider>
         <StatusBar
           barStyle="dark-content"
-          backgroundColor="#FAFAFA"
+          backgroundColor="#F6F5F2"
           translucent={false}
         />
         <NavigationContainer>

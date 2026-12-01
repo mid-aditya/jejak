@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, ScrollView, Dimensions } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialIcons';
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../config/theme';
 import { Card, SearchBar, Chip, EmptyState, Avatar } from '../../shared/components/ui';
 
@@ -18,6 +18,19 @@ const GEAR_ITEMS = [
 const CATEGORIES = ['Semua', 'Tenda', 'Carrier', 'Sleeping Bag', 'Jaket', 'Sepatu', 'Cookware', 'Lampu', 'Lainnya'];
 const SORT_OPTIONS = ['Terbaru', 'Harga Terendah', 'Harga Tertinggi'];
 
+// Verified MaterialCommunityIcons glyphs per gear category.
+const CATEGORY_META: Record<string, { icon: string; color: string; bg: string }> = {
+  Tenda: { icon: 'tent', color: Colors.primary, bg: Colors.primaryFaded },
+  Carrier: { icon: 'bag-personal', color: Colors.info, bg: Colors.infoFaded },
+  'Sleeping Bag': { icon: 'sleep', color: Colors.accent, bg: Colors.accentFaded },
+  Jaket: { icon: 'tshirt-crew', color: Colors.warning, bg: Colors.warningFaded },
+  Sepatu: { icon: 'shoe-sneaker', color: Colors.secondary, bg: Colors.secondaryFaded },
+  Cookware: { icon: 'stove', color: Colors.danger, bg: Colors.dangerFaded },
+  Lampu: { icon: 'flashlight', color: Colors.accent, bg: Colors.accentFaded },
+  Lainnya: { icon: 'dots-horizontal', color: Colors.textSecondary, bg: Colors.muted },
+};
+const metaFor = (cat: string) => CATEGORY_META[cat] ?? CATEGORY_META.Lainnya;
+
 const getConditionColor = (c: string) => {
   switch (c) {
     case 'New': return Colors.success;
@@ -25,6 +38,15 @@ const getConditionColor = (c: string) => {
     case 'Good': return Colors.warning;
     default: return Colors.textSecondary;
   }
+};
+
+const ConditionPill: React.FC<{ condition: string }> = ({ condition }) => {
+  const color = getConditionColor(condition);
+  return (
+    <View style={[styles.conditionBadge, { backgroundColor: color + '1A' }]}>
+      <Text style={[styles.conditionText, { color }]}>{condition}</Text>
+    </View>
+  );
 };
 
 const MarketplaceScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
@@ -43,62 +65,63 @@ const MarketplaceScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
     return 0;
   });
 
-  const renderListCard = ({ item }: { item: typeof GEAR_ITEMS[0] }) => (
-    <Card
-      onPress={() => navigation.navigate('GearDetail', { item })}
-      style={styles.listCard}
-    >
-      <View style={styles.listImage}>
-        <Icon name="backpack" size={32} color="rgba(255,255,255,0.7)" />
-      </View>
-      <View style={styles.cardContent}>
-        <Text style={styles.itemTitle} numberOfLines={1}>{item.title}</Text>
-        <Text style={styles.itemPrice}>{item.price}</Text>
-        <View style={styles.itemMeta}>
-          <View style={[styles.conditionBadge, { backgroundColor: getConditionColor(item.condition) + '1A' }]}>
-            <Text style={[styles.conditionText, { color: getConditionColor(item.condition) }]}>{item.condition}</Text>
+  const renderListCard = ({ item }: { item: typeof GEAR_ITEMS[0] }) => {
+    const meta = metaFor(item.category);
+    return (
+      <Card onPress={() => navigation.navigate('GearDetail', { item })} padded={false} style={styles.listCard}>
+        <View style={[styles.listImage, { backgroundColor: meta.bg }]}>
+          <Icon name={meta.icon} size={30} color={meta.color} />
+        </View>
+        <View style={styles.cardContent}>
+          <Text style={styles.itemTitle} numberOfLines={1}>{item.title}</Text>
+          <View style={styles.priceRow}>
+            <Text style={styles.itemPrice}>{item.price}</Text>
+            <ConditionPill condition={item.condition} />
           </View>
           <View style={styles.locationRow}>
-            <Icon name="location-on" size={13} color={Colors.textTertiary} />
+            <Icon name="map-marker" size={13} color={Colors.textTertiary} />
             <Text style={styles.itemLocation}>{item.location}</Text>
           </View>
-        </View>
-        <View style={styles.sellerRow}>
-          <Avatar name={item.seller} size={20} />
-          <Text style={styles.sellerName}>{item.seller}</Text>
-          <View style={styles.ratingRow}>
-            <Icon name="star" size={13} color={Colors.warning} />
-            <Text style={styles.sellerRating}>{item.rating}</Text>
+          <View style={styles.sellerRow}>
+            <Avatar name={item.seller} size={20} />
+            <Text style={styles.sellerName}>{item.seller}</Text>
+            <View style={styles.ratingRow}>
+              <Icon name="star" size={13} color={Colors.warning} />
+              <Text style={styles.sellerRating}>{item.rating}</Text>
+            </View>
           </View>
         </View>
-      </View>
-    </Card>
-  );
+      </Card>
+    );
+  };
 
-  const renderGridCard = ({ item }: { item: typeof GEAR_ITEMS[0] }) => (
-    <Card
-      onPress={() => navigation.navigate('GearDetail', { item })}
-      padded={false}
-      style={styles.gridCard}
-    >
-      <View style={styles.gridImage}>
-        <Icon name="backpack" size={36} color="rgba(255,255,255,0.7)" />
-      </View>
-      <View style={styles.gridBody}>
-        <Text style={styles.itemTitle} numberOfLines={1}>{item.title}</Text>
-        <Text style={styles.itemPrice}>{item.price}</Text>
-        <View style={styles.gridMetaRow}>
-          <View style={[styles.conditionBadge, { backgroundColor: getConditionColor(item.condition) + '1A' }]}>
-            <Text style={[styles.conditionText, { color: getConditionColor(item.condition) }]}>{item.condition}</Text>
-          </View>
-          <View style={styles.ratingRow}>
-            <Icon name="star" size={12} color={Colors.warning} />
-            <Text style={styles.sellerRating}>{item.rating}</Text>
+  const renderGridCard = ({ item }: { item: typeof GEAR_ITEMS[0] }) => {
+    const meta = metaFor(item.category);
+    return (
+      <Card onPress={() => navigation.navigate('GearDetail', { item })} padded={false} style={styles.gridCard}>
+        <View style={[styles.gridImage, { backgroundColor: meta.bg }]}>
+          <Icon name={meta.icon} size={42} color={meta.color} />
+          <View style={styles.gridCondWrap}>
+            <ConditionPill condition={item.condition} />
           </View>
         </View>
-      </View>
-    </Card>
-  );
+        <View style={styles.gridBody}>
+          <Text style={styles.itemTitle} numberOfLines={1}>{item.title}</Text>
+          <Text style={styles.itemPrice}>{item.price}</Text>
+          <View style={styles.gridMetaRow}>
+            <View style={styles.locationRow}>
+              <Icon name="map-marker" size={12} color={Colors.textTertiary} />
+              <Text style={styles.itemLocation} numberOfLines={1}>{item.location}</Text>
+            </View>
+            <View style={styles.ratingRow}>
+              <Icon name="star" size={12} color={Colors.warning} />
+              <Text style={styles.sellerRating}>{item.rating}</Text>
+            </View>
+          </View>
+        </View>
+      </Card>
+    );
+  };
 
   return (
     <View style={styles.container}>
@@ -114,7 +137,7 @@ const MarketplaceScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           onPress={() => setIsListView(!isListView)}
           activeOpacity={0.7}
         >
-          <Icon name={isListView ? 'view-module' : 'view-list'} size={20} color={Colors.primary} />
+          <Icon name={isListView ? 'view-grid' : 'view-list'} size={20} color={Colors.primary} />
         </TouchableOpacity>
       </View>
 
@@ -168,7 +191,7 @@ const MarketplaceScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
         onPress={() => navigation.navigate('CreateListing')}
         activeOpacity={0.85}
       >
-        <Icon name="add" size={26} color={Colors.textInverse} />
+        <Icon name="plus" size={26} color={Colors.textInverse} />
       </TouchableOpacity>
     </View>
   );
@@ -210,39 +233,38 @@ const styles = StyleSheet.create({
   sortText: { ...Typography.caption, color: Colors.textSecondary, fontWeight: '600' },
   listContent: { paddingHorizontal: Spacing.screenPadding, paddingBottom: 96 },
   gridRow: { gap: Spacing.sm },
-  listCard: { flexDirection: 'row', gap: Spacing.md, marginBottom: Spacing.sm },
-  gridCard: { width: (width - Spacing.screenPadding * 2 - Spacing.sm) / 2, marginBottom: Spacing.sm },
+
+  listCard: { flexDirection: 'row', overflow: 'hidden', marginBottom: Spacing.sm },
   listImage: {
-    width: 80,
-    height: 80,
-    borderRadius: BorderRadius.sm,
-    backgroundColor: Colors.secondaryLight,
+    width: 92,
     justifyContent: 'center',
     alignItems: 'center',
   },
+  cardContent: { flex: 1, padding: Spacing.md, gap: 4 },
+
+  gridCard: { width: (width - Spacing.screenPadding * 2 - Spacing.sm) / 2, marginBottom: Spacing.sm, overflow: 'hidden' },
   gridImage: {
     width: '100%',
-    height: 110,
-    borderTopLeftRadius: BorderRadius.md,
-    borderTopRightRadius: BorderRadius.md,
-    backgroundColor: Colors.secondaryLight,
+    height: 120,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  gridBody: { padding: Spacing.sm },
-  cardContent: { flex: 1 },
+  gridCondWrap: { position: 'absolute', top: Spacing.sm, left: Spacing.sm },
+  gridBody: { padding: Spacing.sm, gap: 4 },
+  gridMetaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 2 },
+
   itemTitle: { ...Typography.subtitle2, color: Colors.text, fontWeight: '700' },
-  itemPrice: { ...Typography.subtitle1, color: Colors.primary, fontWeight: '800', marginVertical: 2 },
-  itemMeta: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginBottom: 4 },
-  conditionBadge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: BorderRadius.xs },
+  priceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  itemPrice: { ...Typography.subtitle1, color: Colors.primary, fontWeight: '800' },
+  conditionBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: BorderRadius.round },
   conditionText: { fontSize: 11, fontWeight: '700' },
   locationRow: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   itemLocation: { ...Typography.caption, color: Colors.textSecondary },
-  sellerRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  sellerRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
   sellerName: { ...Typography.caption, color: Colors.textSecondary },
   ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 2, marginLeft: 'auto' },
   sellerRating: { ...Typography.caption, color: Colors.warning, fontWeight: '700' },
-  gridMetaRow: { flexDirection: 'row', alignItems: 'center', marginTop: 2 },
+
   fab: {
     position: 'absolute',
     bottom: Spacing.lg,

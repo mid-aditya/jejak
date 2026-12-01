@@ -6,6 +6,7 @@ import {
   StyleSheet,
 } from 'react-native';
 import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../config/theme';
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 
 interface ErrorMessageProps {
   message: string;
@@ -25,7 +26,7 @@ const ErrorMessage: React.FC<ErrorMessageProps> = ({
   if (variant === 'inline') {
     return (
       <View style={styles.inline}>
-        <Text style={styles.errorIcon}>⚠️</Text>
+        <Icon name="alert-circle" size={16} color={Colors.danger} />
         <Text style={styles.inlineText}>{message}</Text>
         {onRetry && (
           <TouchableOpacity onPress={onRetry} style={styles.retryInline}>
@@ -39,7 +40,7 @@ const ErrorMessage: React.FC<ErrorMessageProps> = ({
   if (variant === 'fullscreen') {
     return (
       <View style={styles.fullscreen}>
-        <Text style={styles.largeIcon}>😕</Text>
+        <Icon name="alert-circle" size={56} color={Colors.danger} style={{ marginBottom: Spacing.lg }} />
         <Text style={styles.fullscreenTitle}>{title}</Text>
         <Text style={styles.fullscreenMessage}>{message}</Text>
         {onRetry && (
@@ -55,7 +56,7 @@ const ErrorMessage: React.FC<ErrorMessageProps> = ({
   return (
     <View style={styles.card}>
       <View style={styles.cardContent}>
-        <Text style={styles.cardIcon}>⚠️</Text>
+        <Icon name="alert-circle" size={22} color={Colors.danger} style={{ marginRight: Spacing.sm, marginTop: 2 }} />
         <View style={styles.cardTextContainer}>
           <Text style={styles.cardTitle}>{title}</Text>
           <Text style={styles.cardMessage}>{message}</Text>
@@ -85,9 +86,6 @@ const styles = StyleSheet.create({
     flex: 1,
     marginLeft: Spacing.xs,
   },
-  errorIcon: {
-    fontSize: 14,
-  },
   retryInline: {
     marginLeft: Spacing.sm,
     paddingHorizontal: Spacing.sm,
@@ -113,11 +111,6 @@ const styles = StyleSheet.create({
   cardContent: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-  },
-  cardIcon: {
-    fontSize: 20,
-    marginRight: Spacing.sm,
-    marginTop: 2,
   },
   cardTextContainer: {
     flex: 1,
@@ -152,10 +145,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: Spacing.xl,
     backgroundColor: Colors.background,
-  },
-  largeIcon: {
-    fontSize: 64,
-    marginBottom: Spacing.lg,
   },
   fullscreenTitle: {
     ...Typography.h3,
