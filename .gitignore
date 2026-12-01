@@ -10,7 +10,7 @@ build/
 *.log
 .DS_Store
 ios/Pods/
-android/.gradle/
+**/android/.gradle/
 android/app/build/
 android/local.properties
 *.jks
@@ -22,3 +22,4 @@ coverage/
 .cache/
 *.tgz
 *.snap
+nul
