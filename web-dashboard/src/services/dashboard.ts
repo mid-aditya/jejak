@@ -49,6 +49,28 @@ export interface DashboardAnalytics {
   popularMountains: PopularMountain[];
 }
 
+export interface SOSAlert {
+  id: string;
+  userId: string;
+  userName: string;
+  mountain: string;
+  location: [number, number];
+  status: 'active' | 'responding' | 'resolved';
+  triggeredAt: string;
+  duration: number;
+  contacts: number;
+}
+
+export interface OverdueHike {
+  id: string;
+  userName: string;
+  mountain: string;
+  lastLocation: string;
+  expectedReturn: string;
+  alertLevel: 'low' | 'medium' | 'high' | 'critical';
+  status: 'pending' | 'contacted' | 'resolved';
+}
+
 // ─── API Calls ───
 
 export async function fetchDashboardStats(): Promise<DashboardStats> {
@@ -145,4 +167,22 @@ export async function fetchPopularMountains(): Promise<PopularMountain[]> {
   } catch {
     return [];
   }
+}
+
+// Fetch active SOS alerts from backend
+export async function fetchSOSAlerts(): Promise<SOSAlert[]> {
+  try {
+    const res = await apiClient.get<{ id: string; userId: string; userName: string; mountain: string; location: [number, number]; status: string; triggeredAt: string; duration: number; contacts: number }[]>("/emergency/sos/active");
+    const data = (res as any)?.data ?? res;
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
+}
+
+// Fetch overdue hikes - would need a backend endpoint
+export async function fetchOverdueHikes(): Promise<OverdueHike[]> {
+  // This would require a backend endpoint like /emergency/overdue-hikes
+  // For now, return empty array
+  return [];
 }
