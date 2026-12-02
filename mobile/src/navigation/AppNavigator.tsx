@@ -33,6 +33,12 @@ import TripDetailScreen from '../features/maps/TripDetailScreen';
 import EmergencyScreen from '../features/emergency/EmergencyScreen';
 import CheckInOutScreen from '../features/emergency/CheckInOutScreen';
 
+// Community
+import CommunityScreen from '../features/community/CommunityScreen';
+
+// Marketplace
+import MarketplaceScreen from '../features/marketplace/MarketplaceScreen';
+
 // Types
 import type { AuthStackParamList, MainTabParamList, RootStackParamList } from './types';
 
@@ -45,6 +51,8 @@ const getTabIcon = (routeName: string, focused: boolean): string => {
   const icons: Record<string, [string, string]> = {
     Home: ['home', 'home-outline'],
     Maps: ['map', 'map-outline'],
+    Community: ['account-group', 'account-group-outline'],
+    Marketplace: ['store', 'store-outline'],
     Profile: ['person', 'person-outline'],
   };
   return icons[routeName]?.[focused ? 0 : 1] ?? 'help-circle';
@@ -65,6 +73,7 @@ const AuthNavigator: React.FC = () => (
     <AuthStack.Screen name="ForgotPassword" component={ForgotPasswordScreen} options={{ title: 'Lupa Password' }} />
   </AuthStack.Navigator>
 );
+
 // ── Main Tab Navigator ────────────────────────────────────────────────────────
 const TabNavigator: React.FC = () => {
   const insets = useSafeAreaInsets();
@@ -86,7 +95,8 @@ const TabNavigator: React.FC = () => {
         borderTopRightRadius: 22,
         ...Shadows.md,
       },
-      tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
+      tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },
+      tabBarLabelPosition: 'below-icon',
       headerShown: true,
       headerShadowVisible: false,
       headerStyle: {
@@ -101,6 +111,8 @@ const TabNavigator: React.FC = () => {
   >
     <Tab.Screen name="Home" component={DashboardScreen} options={{ title: 'Beranda', headerShown: false }} />
     <Tab.Screen name="Maps" component={MapsScreen} options={{ title: 'Peta' }} />
+    <Tab.Screen name="Community" component={CommunityScreen} options={{ title: 'Komunitas' }} />
+    <Tab.Screen name="Marketplace" component={MarketplaceScreen} options={{ title: 'Marketplace' }} />
     <Tab.Screen name="Profile" component={ProfileScreen} options={{ title: 'Profil' }} />
   </Tab.Navigator>
   );

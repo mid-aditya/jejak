@@ -50,6 +50,7 @@ export interface MapMarker {
   type?: "mountain" | "danger" | "water" | "restpost" | "user" | "custom";
   icon?: string;
   color?: string;
+  difficulty?: number; // 1-10 for mountains
   isSOS?: boolean;
   onPress?: () => void;
 }
@@ -205,6 +206,64 @@ const MapView: React.FC<MapViewProps> = ({
     };
   }, [dangerZones]);
 
+  // Marker rendering helper
+  const renderMarker = (marker: MapMarker) => {
+    // Determine marker color based on type and difficulty
+    let markerBg = marker.color;
+    let markerBorder = Colors.surface;
+    let markerInnerColor = Colors.surface;
+
+    if (!markerBg) {
+      if (marker.type === "mountain") {
+        // Color-code by difficulty for mountains
+        const diff = marker.difficulty ?? 5;
+        if (diff <= 3) { markerBg = Colors.success; markerBorder = Colors.successLight; }
+        else if (diff <= 6) { markerBg = Colors.warning; markerBorder = Colors.warningLight; }
+        else if (diff <= 8) { markerBg = Colors.accent; markerBorder = Colors.accentLight; }
+        else { markerBg = Colors.danger; markerBorder = Colors.dangerLight; }
+        markerInnerColor = Colors.surface;
+      } else if (marker.type === "danger") {
+        markerBg = Colors.danger;
+        markerBorder = Colors.dangerLight;
+        markerInnerColor = Colors.surface;
+      } else if (marker.type === "water") {
+        markerBg = Colors.waterSource;
+        markerBorder = Colors.infoLight;
+        markerInnerColor = Colors.surface;
+      } else if (marker.type === "restpost") {
+        markerBg = Colors.restPost;
+        markerBorder = '#A1887F';
+        markerInnerColor = Colors.surface;
+      } else if (marker.type === "user") {
+        markerBg = Colors.primary;
+        markerBorder = Colors.primaryLight;
+        markerInnerColor = Colors.surface;
+      } else {
+        markerBg = Colors.accent;
+        markerBorder = Colors.accentLight;
+        markerInnerColor = Colors.surface;
+      }
+    }
+
+    const isSOS = marker.isSOS === true;
+
+    return (
+      // @ts-ignore - PointAnnotation children work at runtime for custom icons
+      <MapboxGL.PointAnnotation
+        key={marker.id}
+        id={marker.id}
+        coordinate={toGeoPosition(marker.coordinate)}
+        title={marker.title}
+        onSelected={() => onMarkerPress?.(marker.id)}
+      >
+        <View style={[styles.marker, { backgroundColor: markerBg, borderColor: markerBorder }]}>
+          <View style={[styles.markerInner, { backgroundColor: markerInnerColor }]} />
+          {isSOS && <View style={styles.sosPulse} />}
+        </View>
+      </MapboxGL.PointAnnotation>
+    );
+  };
+
   return (
     <View style={[styles.container, style]}>
       {mapError ? (
@@ -241,31 +300,7 @@ const MapView: React.FC<MapViewProps> = ({
         )}
 
         {/* Markers */}
-        {markers.map((marker) => {
-          const markerBg =
-            marker.color ||
-            (marker.type === "mountain"
-              ? Colors.primary
-              : marker.type === "danger"
-                ? Colors.danger
-                : marker.type === "water"
-                  ? Colors.waterSource
-                  : Colors.accent);
-          return (
-            // @ts-ignore - PointAnnotation children work at runtime for custom icons
-            <MapboxGL.PointAnnotation
-              key={marker.id}
-              id={marker.id}
-              coordinate={toGeoPosition(marker.coordinate)}
-              title={marker.title}
-              onSelected={() => onMarkerPress?.(marker.id)}
-            >
-              <View style={[styles.marker, { backgroundColor: markerBg }]}>
-                <View style={styles.markerInner} />
-              </View>
-            </MapboxGL.PointAnnotation>
-          );
-        })}
+        {markers.map(renderMarker)}
 
         {/* Breadcrumb Trail */}
         {breadcrumbGeoJSON && (
@@ -336,17 +371,32 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   marker: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     justifyContent: "center",
     alignItems: "center",
+    borderWidth: 2,
+    borderColor: Colors.surface,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 4,
   },
   markerInner: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
     backgroundColor: "#FFFFFF",
+  },
+  sosPulse: {
+    position: 'absolute',
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: Colors.danger,
+    opacity: 0.5,
   },
   errorContainer: {
     flex: 1,

@@ -48,6 +48,8 @@ export type RootStackParamList = {
   Emergency: undefined;
   CheckInOut: { mode?: 'checkin' | 'checkout' };
   VerifyIdentity: undefined;
+  BasecampList: undefined;
+  TripPlanner: undefined;
 };
 
 export type RootStackScreenProps<T extends keyof RootStackParamList> = StackScreenProps<

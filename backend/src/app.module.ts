@@ -11,8 +11,9 @@ import { MountainModule } from "./modules/mountain/mountain.module";
 import { EmergencyModule } from "./modules/emergency/emergency.module";
 import { TripModule } from "./modules/trip/trip.module";
 import { WeatherModule } from "./modules/weather/weather.module";
-import { CommunityModule } from "./modules/community/community.module";
-import { MarketplaceModule } from "./modules/marketplace/marketplace.module";
+import { BasecampModule } from "./modules/basecamp/basecamp.module";
+import { RegistrationModule } from "./modules/registration/registration.module";
+import { CheckinModule } from "./modules/checkin/checkin.module";
 
 @Module({
   imports: [
@@ -39,8 +40,9 @@ import { MarketplaceModule } from "./modules/marketplace/marketplace.module";
     EmergencyModule,
     TripModule,
     WeatherModule,
-    CommunityModule,
-    MarketplaceModule,
+    BasecampModule,
+    RegistrationModule,
+    CheckinModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

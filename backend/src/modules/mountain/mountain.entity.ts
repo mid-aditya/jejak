@@ -5,6 +5,7 @@ import {
 } from 'typeorm';
 import { BaseEntity } from '../../common/entities/base.entity';
 import { Route } from './route.entity';
+import { Basecamp } from '../basecamp/basecamp.entity';
 
 @Entity('mountains')
 export class Mountain extends BaseEntity {
@@ -58,4 +59,7 @@ export class Mountain extends BaseEntity {
 
   @OneToMany(() => Route, (route) => route.mountain, { cascade: true })
   routes: Route[];
+
+  @OneToMany(() => Basecamp, (basecamp) => basecamp.mountain, { cascade: true })
+  basecamps: Basecamp[];
 }
