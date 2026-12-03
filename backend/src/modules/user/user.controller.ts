@@ -58,7 +58,7 @@ export class UserController {
 
   @Post('verify-ktp')
   @ApiOperation({ summary: 'Verify user KTP (Indonesian ID)' })
-  @Roles('tn_admin', 'moderator')
+  @Roles('admin', 'tn_admin', 'moderator')
   async verifyKtp(
     @Body('userId', ParseUUIDPipe) userId: string,
   ): Promise<User> {
