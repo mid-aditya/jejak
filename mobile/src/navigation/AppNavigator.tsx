@@ -95,8 +95,9 @@ const TabNavigator: React.FC = () => {
         borderTopRightRadius: 22,
         ...Shadows.md,
       },
-      tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },
+      tabBarLabelStyle: { fontSize: 11, fontWeight: '600', marginTop: 2 },
       tabBarLabelPosition: 'below-icon',
+      tabBarItemStyle: { minWidth: 70, paddingHorizontal: 4 },
       headerShown: true,
       headerShadowVisible: false,
       headerStyle: {

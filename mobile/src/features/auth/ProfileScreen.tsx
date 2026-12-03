@@ -1,130 +1,255 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Modal,
-  TextInput,
+  Image,
   Alert,
-  Switch,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
-import { useSelector, useDispatch } from 'react-redux';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Ionicons from 'react-native-vector-icons/Ionicons';
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import {
+  Colors,
+  Typography,
+  Spacing,
+  BorderRadius,
+  Shadows,
+} from '../../config/theme';
+import { Card, Button, Input, Chip } from '../../shared/components/ui';
+import { useAppSelector, useAppDispatch } from '../../shared/store';
+import { updateProfile, User } from '../../shared/store/slices/authSlice';
+import type { RootState } from '../../shared/store';
 
-import { RootState, AppDispatch } from '../../shared/store';
-import { updateProfile, type SkillLevel } from '../../shared/store/slices/authSlice';
-import LoadingScreen from '../../shared/components/LoadingScreen';
-import { Avatar, Card } from '../../shared/components/ui';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../config/theme';
-
-const capitalize = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
-
-const skillLevelConfig: Record<SkillLevel, { label: string; color: string; bg: string; icon: string }> = {
-  beginner: { label: 'Pemula', color: Colors.success, bg: Colors.successFaded, icon: 'hiking' },
-  intermediate: { label: 'Menengah', color: Colors.info, bg: Colors.infoFaded, icon: 'mountain' },
-  advanced: { label: 'Mahir', color: Colors.warning, bg: Colors.warningFaded, icon: 'terrain' },
-  expert: { label: 'Ahli', color: Colors.danger, bg: Colors.dangerFaded, icon: 'flag-checkered' },
+const skillLevelConfig = {
+  beginner: { label: 'Pemula', color: '#16A34A', bg: '#DCFCE7', icon: 'hiking' },
+  intermediate: { label: 'Menengah', color: '#F59E0B', bg: '#FEF3C7', icon: 'mountain' },
+  advanced: { label: 'Mahir', color: '#EA580C', bg: '#FFEDD5', icon: 'terrain' },
+  expert: { label: 'Ahli', color: '#DC2626', bg: '#FEE2E2', icon: 'alert-octagon' },
 };
 
-const StatusBadge: React.FC<{ text: string; color: string; bg: string }> = ({ text, color, bg }) => (
-  <View style={[styles.statusBadge, { backgroundColor: bg }]}>
-    <Text style={[styles.statusText, { color }]}>{text}</Text>
-  </View>
-);
-
-const StatItem: React.FC<{ label: string; value: string; icon: string; color: string; bg: string }> = ({
+const StatusBadge: React.FC<{ label: string; color: string; bg: string; icon: string }> = ({
   label,
-  value,
-  icon,
   color,
   bg,
+  icon,
 }) => (
-  <View style={styles.statCard}>
-    <View style={[styles.statIcon, { backgroundColor: bg }]}>
-      <Icon name={icon} size={20} color={color} />
-    </View>
-    <Text style={styles.statValue}>{value}</Text>
-    <Text style={styles.statLabel}>{label}</Text>
+  <View style={[styles.statusBadge, { backgroundColor: bg }]}>
+    <Icon name={icon} size={12} color={color} style={styles.badgeIcon} />
+    <Text style={[styles.badgeText, { color }]}>{label}</Text>
   </View>
 );
 
-const InfoRow: React.FC<{ icon: string; label: string; value: string; iconColor?: string }> = ({
-  icon,
-  label,
-  value,
-  iconColor,
-}) => (
-  <View style={styles.infoRow}>
-    <View style={[styles.infoIconWrapper, { backgroundColor: (iconColor || Colors.textSecondary) + '20' }]}>
-      <Icon name={icon} size={18} color={iconColor || Colors.textSecondary} />
+const StatCard: React.FC<{
+  label: string;
+  value: string;
+  icon: string;
+  color: string;
+  bg: string;
+  onPress?: () => void;
+}> = ({ label, value, icon, color, bg, onPress }) => (
+  <TouchableOpacity
+    style={[styles.statCard, { backgroundColor: bg }, onPress && styles.statCardPressable]}
+    onPress={onPress}
+    activeOpacity={0.8}
+  >
+    <View style={[styles.statIconWrapper, { backgroundColor: color }]}>
+      <Icon name={icon} size={20} color={Colors.textInverse} />
     </View>
-    <View style={styles.infoContent}>
-      <Text style={styles.infoLabel}>{label}</Text>
-      <Text style={styles.infoValue} numberOfLines={2}>{value || 'Belum diisi'}</Text>
-    </View>
-  </View>
+    <Text style={[styles.statValue, { color }]}>{value}</Text>
+    <Text style={styles.statLabel}>{label}</Text>
+  </TouchableOpacity>
 );
 
 const SectionHeader: React.FC<{
   title: string;
   subtitle?: string;
-  icon: string;
-  iconBg: string;
-  iconColor: string;
+  icon?: string;
+  iconColor?: string;
+  iconBg?: string;
   action?: React.ReactNode;
-}> = ({ title, subtitle, icon, iconBg, iconColor, action }) => (
+}> = ({ title, subtitle, icon, iconColor = Colors.primary, iconBg = Colors.primaryFaded, action }) => (
   <View style={styles.sectionHeader}>
-    <View style={[styles.sectionIcon, { backgroundColor: iconBg }]}>
-      <Icon name={icon} size={20} color={iconColor} />
-    </View>
-    <View style={styles.sectionText}>
-      <Text style={styles.sectionTitle}>{title}</Text>
-      {subtitle && <Text style={styles.sectionSubtitle}>{subtitle}</Text>}
+    <View style={styles.sectionHeaderLeft}>
+      {icon && (
+        <View style={[styles.sectionIconWrapper, { backgroundColor: iconBg }]}>
+          <Icon name={icon} size={20} color={iconColor} />
+        </View>
+      )}
+      <View style={styles.sectionTextWrapper}>
+        <Text style={styles.sectionTitle}>{title}</Text>
+        {subtitle && <Text style={styles.sectionSubtitle}>{subtitle}</Text>}
+      </View>
     </View>
     {action}
   </View>
 );
 
-const ProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
-  const dispatch = useDispatch<AppDispatch>();
-  const { user, isLoading } = useSelector((state: RootState) => state.auth);
+const InfoRow: React.FC<{
+  icon: string;
+  iconColor: string;
+  iconBg: string;
+  label: string;
+  value: string;
+  editable?: boolean;
+  onPress?: () => void;
+}> = ({ icon, iconColor, iconBg, label, value, editable, onPress }) => (
+  <TouchableOpacity
+    style={[
+      styles.infoRow,
+      onPress && styles.infoRowPressable,
+      editable && styles.infoRowEditable,
+    ]}
+    onPress={onPress}
+    activeOpacity={0.7}
+  >
+    <View style={[styles.infoIconWrapper, { backgroundColor: iconBg }]}>
+      <Icon name={icon} size={20} color={iconColor} />
+    </View>
+    <View style={styles.infoContent}>
+      <Text style={styles.infoLabel}>{label}</Text>
+      <Text style={styles.infoValue} numberOfLines={1}>
+        {value || (editable ? 'Tambahkan' : '—')}
+      </Text>
+    </View>
+    {editable && (
+      <Icon name="chevron-right" size={20} color={Colors.textTertiary} style={styles.chevron} />
+    )}
+  </TouchableOpacity>
+);
+
+const SkillChip: React.FC<{
+  level: keyof typeof skillLevelConfig;
+  active: boolean;
+  onPress: () => void;
+}> = ({ level, active, onPress }) => {
+  const config = skillLevelConfig[level];
+  return (
+    <TouchableOpacity
+      style={[
+        styles.skillChip,
+        active && [styles.skillChipActive, { borderColor: config.color, backgroundColor: config.bg }],
+      ]}
+      onPress={onPress}
+      activeOpacity={0.8}
+    >
+      <View style={styles.skillChipContent}>
+        <Icon name={config.icon} size={16} color={active ? config.color : Colors.textTertiary} />
+        <Text
+          style={[
+            styles.skillChipText,
+            active && { color: config.color, fontWeight: '700' },
+          ]}
+        >
+          {config.label}
+        </Text>
+      </View>
+      {active && <View style={[styles.activeDot, { backgroundColor: config.color }]} />}
+    </TouchableOpacity>
+  );
+};
+
+const TripRow: React.FC<{
+  id: string;
+  mountain: string;
+  date: string;
+  status: string;
+  elevation: number;
+  color: string;
+  bg: string;
+  onPress: () => void;
+}> = ({ mountain, date, status, elevation, color, bg, onPress }) => (
+  <TouchableOpacity style={styles.tripRow} onPress={onPress} activeOpacity={0.7}>
+    <View style={[styles.tripIconCircle, { backgroundColor: bg }]}>
+      <Icon name="mountain" size={20} color={color} />
+    </View>
+    <View style={styles.tripInfo}>
+      <Text style={styles.tripName}>{mountain}</Text>
+      <View style={styles.tripMeta}>
+        <Text style={styles.tripMetaText}>{date}</Text>
+        <Text style={styles.tripMetaDot}>&bull;</Text>
+        <Text style={styles.tripMetaText}>{elevation} mdpl</Text>
+      </View>
+    </View>
+    <View style={[styles.statusBadge, { backgroundColor: bg }]}>
+      <Text style={[styles.statusText, { color }]}>{status}</Text>
+    </View>
+  </TouchableOpacity>
+);
+
+interface ProfileScreenProps {
+  navigation: any;
+}
+
+const ProfileScreen = ({ navigation }: ProfileScreenProps) => {
+  const user = useAppSelector((state: RootState) => state.auth.user);
+  const dispatch = useAppDispatch();
   const [isEditing, setIsEditing] = useState(false);
-  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
+  const [showSkillModal, setShowSkillModal] = useState(false);
   const [showMedicalModal, setShowMedicalModal] = useState(false);
   const [profileData, setProfileData] = useState({
     fullName: user?.fullName || '',
     bio: user?.bio || '',
     skillLevel: user?.skillLevel || 'beginner',
   });
-  const [emergencyContact, setEmergencyContact] = useState({
-    id: user?.emergencyContacts?.[0]?.id || '',
-    name: user?.emergencyContacts?.[0]?.name || '',
-    phone: user?.emergencyContacts?.[0]?.phone || '',
-    relationship: user?.emergencyContacts?.[0]?.relationship || '',
-  });
-  const [medicalInfo, setMedicalInfo] = useState({
-    bloodType: user?.medicalInfo?.bloodType || '',
-    allergies: (user?.medicalInfo?.allergies || []).join(', '),
-    conditions: (user?.medicalInfo?.conditions || []).join(', '),
-    medications: (user?.medicalInfo?.medications || []).join(', '),
+  const emergencyContact = user?.emergencyContacts?.[0] || { id: '1', name: '', phone: '', relationship: '' };
+  const [emergencyContactState, setEmergencyContactState] = useState(emergencyContact);
+  const medicalInfo = user?.medicalInfo || {};
+  const [medicalInfoState, setMedicalInfoState] = useState({
+    bloodType: medicalInfo?.bloodType || '',
+    allergies: medicalInfo?.allergies?.join(', ') || '',
+    conditions: medicalInfo?.conditions?.join(', ') || '',
+    medications: medicalInfo?.medications?.join(', ') || '',
   });
 
-  const handleSave = async () => {
-    dispatch(updateProfile({
-      ...profileData,
-      medicalInfo: {
-        bloodType: medicalInfo.bloodType || undefined,
-        allergies: medicalInfo.allergies.split(',').map(s => s.trim()).filter(Boolean),
-        conditions: medicalInfo.conditions.split(',').map(s => s.trim()).filter(Boolean),
-        medications: medicalInfo.medications.split(',').map(s => s.trim()).filter(Boolean),
-      },
-      emergencyContacts: [emergencyContact],
-    }));
+  const displayName = user?.fullName || 'Pendakiking';
+  const level = user?.skillLevel || 'beginner';
+  const currentSkillConfig = skillLevelConfig[level as keyof typeof skillLevelConfig];
+
+  const stats = [
+    { label: 'Gunung', value: '12', icon: 'mountain', color: Colors.primary, bg: Colors.primaryFaded },
+    { label: 'Total Ketinggian', value: '28.456', icon: 'terrain', color: Colors.accent, bg: Colors.accentFaded },
+    { label: 'Trip Selesai', value: '8', icon: 'check-circle', color: Colors.success, bg: Colors.successFaded },
+  ];
+
+  const skillLevels = [
+    { level: 'beginner' as const, label: 'Pemula', desc: 'Gunung <2000mdpl, rute populer' },
+    { level: 'intermediate' as const, label: 'Menengah', desc: 'Gunung 2000-3000mdpl, butuh stamina' },
+    { level: 'advanced' as const, label: 'Mahir', desc: 'Gunung 3000mdpl+, teknis, cuaca ekstrem' },
+    { level: 'expert' as const, label: 'Ahli', desc: 'Eksplorasi, puncak tak ternama, SAR' },
+  ];
+
+  const tripHistory = [
+    { id: '1', mountain: 'Gunung Rinjani', date: '15 Mar 2024', status: 'Selesai', elevation: 3726, color: Colors.success, bg: Colors.successFaded },
+    { id: '2', mountain: 'Gunung Semeru', date: '22 Jan 2024', status: 'Selesai', elevation: 3676, color: Colors.success, bg: Colors.successFaded },
+    { id: '3', mountain: 'Gunung Kerinci', date: '10 Des 2023', status: 'Selesai', elevation: 3805, color: Colors.success, bg: Colors.successFaded },
+    { id: '4', mountain: 'Gunung Merbabu', date: '5 Okt 2023', status: 'Selesai', elevation: 3145, color: Colors.success, bg: Colors.successFaded },
+    { id: '5', mountain: 'Gunung Gede', date: '20 Agu 2023', status: 'Selesai', elevation: 2958, color: Colors.success, bg: Colors.successFaded },
+    { id: '6', mountain: 'Gunung Prau', date: '12 Jun 2023', status: 'Selesai', elevation: 2565, color: Colors.success, bg: Colors.successFaded },
+  ];
+
+  const handleSave = useCallback(() => {
+    dispatch(
+      updateProfile({
+        fullName: profileData.fullName,
+        bio: profileData.bio,
+        skillLevel: profileData.skillLevel,
+        emergencyContacts: [emergencyContactState],
+        medicalInfo: {
+          bloodType: medicalInfoState.bloodType,
+          allergies: medicalInfoState.allergies.split(',').map(s => s.trim()).filter(Boolean),
+          conditions: medicalInfoState.conditions.split(',').map(s => s.trim()).filter(Boolean),
+          medications: medicalInfoState.medications.split(',').map(s => s.trim()).filter(Boolean),
+        },
+      }),
+    );
     setIsEditing(false);
-    Alert.alert('Sukses', 'Profil berhasil diperbarui');
-  };
+    Alert.alert('Tersimpan', 'Profil berhasil diperbarui');
+  }, [dispatch, profileData, emergencyContactState, medicalInfoState]);
 
   const handleAvatarPick = () => {
     Alert.alert('Ganti Foto Profil', 'Pilih sumber foto', [
@@ -134,379 +259,583 @@ const ProfileScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
     ]);
   };
 
-  const skillLevels: SkillLevel[] = ['beginner', 'intermediate', 'advanced', 'expert'];
+  const handleSkillSelect = (level: keyof typeof skillLevelConfig) => {
+    setProfileData((prev) => ({ ...prev, skillLevel: level }));
+    setShowSkillModal(false);
+  };
 
-  const tripHistory = [
-    { id: 1, mountain: 'Gunung Gede', date: '2024-03-15', status: 'Selesai', height: 2958, color: Colors.success, bg: Colors.successFaded },
-    { id: 2, mountain: 'Gunung Rinjani', date: '2023-08-20', status: 'Selesai', height: 3726, color: Colors.success, bg: Colors.successFaded },
-  ];
-
-  if (isLoading && !user) return <LoadingScreen />;
-
-  const displayName = user?.fullName || 'Pendaki';
-  const level = user?.verificationLevel ?? 0;
-  const currentSkillConfig = skillLevelConfig[profileData.skillLevel as SkillLevel] || skillLevelConfig.beginner;
-
-  const stats = [
-    { label: 'Pendakian', value: String(tripHistory.length), icon: 'terrain', color: Colors.primary, bg: Colors.primaryFaded },
-    { label: 'Level Verifikasi', value: String(level), icon: 'shield-check', color: Colors.info, bg: Colors.infoFaded },
-    { label: 'Skill Level', value: currentSkillConfig.label, icon: currentSkillConfig.icon, color: currentSkillConfig.color, bg: currentSkillConfig.bg },
-  ];
+  if (!user) {
+    return (
+      <View style={styles.container}>
+        <View style={styles.emptyState}>
+          <Icon name="account-outline" size={64} color={Colors.textTertiary} />
+          <Text style={styles.emptyText}>Belum Login</Text>
+          <Text style={styles.emptySubText}>Silakan login untuk melihat profil</Text>
+        </View>
+      </View>
+    );
+  }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-      {/* Hero Section */}
-      <View style={styles.hero}>
-        <TouchableOpacity onPress={handleAvatarPick} activeOpacity={0.85} style={styles.avatarWrapper}>
-          <Avatar name={displayName} uri={user?.avatar} size={88} />
-          <View style={styles.cameraBtn}>
-            <Icon name="camera" size={16} color={Colors.textInverse} />
+    <View style={styles.container}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={0}
+      >
+      <ScrollView
+        style={styles.scrollView}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        {/* Hero Section */}
+        <View style={styles.hero}>
+          <View style={styles.avatarWrapper}>
+            <Image
+              source={{
+                uri: user.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(displayName)}&background=16A34A&color=fff&size=120`,
+              }}
+              style={styles.avatar}
+            />
+            <TouchableOpacity style={styles.cameraBtn} onPress={handleAvatarPick} activeOpacity={0.8}>
+              <Icon name="camera" size={20} color={Colors.textInverse} />
+            </TouchableOpacity>
           </View>
-        </TouchableOpacity>
-
-        <View style={styles.heroInfo}>
-          <Text style={styles.heroName}>{displayName}</Text>
-          {!!user?.email && <Text style={styles.heroEmail}>{user.email}</Text>}
-          <View style={styles.verifyPill}>
-            <Icon name={level ? 'shield-check' : 'shield-outline'} size={12} color={level ? Colors.primary : Colors.textTertiary} />
-            <Text style={[styles.verifyText, { color: level ? Colors.primary : Colors.textSecondary }]}>
-              {level ? `Terverifikasi · Level ${level}` : 'Belum terverifikasi — Tingkatkan kepercayaan'}
-            </Text>
+          <View style={styles.heroInfo}>
+            <Text style={styles.heroName}>{displayName}</Text>
+            <Text style={styles.heroEmail}>{user.email || user.phone || 'Tidak ada email/telepon'}</Text>
+            <View style={styles.verifyRow}>
+              <StatusBadge
+                label={user.verificationLevel >= 3 ? 'Terverifikasi' : user.verificationLevel >= 2 ? 'Level 2' : user.verificationLevel >= 1 ? 'Level 1' : 'Belum Verifikasi'}
+                color={user.verificationLevel >= 3 ? Colors.success : user.verificationLevel >= 2 ? Colors.info : user.verificationLevel >= 1 ? Colors.warning : Colors.textSecondary}
+                bg={user.verificationLevel >= 3 ? Colors.successFaded : user.verificationLevel >= 2 ? Colors.infoFaded : user.verificationLevel >= 1 ? Colors.warningFaded : Colors.muted}
+                icon={user.verificationLevel >= 3 ? 'shield-check' : user.verificationLevel >= 2 ? 'shield-outline' : user.verificationLevel >= 1 ? 'shield-half' : 'shield-off'}
+              />
+              {user.verificationLevel < 3 && (
+                <TouchableOpacity
+                  style={styles.upgradeBtn}
+                  onPress={() => setShowSkillModal(true)}
+                  activeOpacity={0.8}
+                >
+                  <Icon name="shield-plus" size={14} color={Colors.primary} />
+                  <Text style={styles.upgradeBtnText}>Upgrade Verifikasi</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+            {isEditing && (
+              <Button title="Simpan Perubahan" onPress={handleSave} style={styles.saveBtnHero} />
+            )}
           </View>
-        </View>
-
-        <TouchableOpacity
-          style={styles.settingsBtn}
-          onPress={() => navigation.navigate('Settings')}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-        >
-          <Icon name="cog" size={24} color={Colors.textSecondary} />
-        </TouchableOpacity>
-      </View>
-
-      {/* Stats Grid */}
-      <View style={styles.statsGrid}>
-        {stats.map(s => (
-          <StatItem key={s.label} {...s} />
-        ))}
-      </View>
-
-      {/* About Section */}
-      <Card style={styles.card}>
-        <SectionHeader
-          title="Tentang Saya"
-          subtitle={isEditing ? 'Edit informasi profil' : 'Informasi dasar profil pendaki'}
-          icon="account-edit"
-          iconBg={Colors.primaryFaded}
-          iconColor={Colors.primary}
-          action={
-            <TouchableOpacity onPress={() => setIsEditing(!isEditing)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <Icon name={isEditing ? 'check' : 'pencil'} size={20} color={Colors.primary} />
+          {!isEditing && (
+            <TouchableOpacity
+              style={styles.settingsBtn}
+              onPress={() => navigation.navigate('Settings')}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="settings-outline" size={24} color={Colors.textSecondary} />
             </TouchableOpacity>
-          }
-        />
-
-        {isEditing ? (
-          <>
-            <Text style={styles.label}>Nama Lengkap</Text>
-            <TextInput
-              style={styles.input}
-              value={profileData.fullName}
-              onChangeText={t => setProfileData({ ...profileData, fullName: t })}
-              placeholder="Nama Lengkap"
-              placeholderTextColor={Colors.textTertiary}
-            />
-            <Text style={styles.label}>Bio</Text>
-            <TextInput
-              style={[styles.input, styles.multiline]}
-              value={profileData.bio}
-              onChangeText={t => setProfileData({ ...profileData, bio: t })}
-              placeholder="Ceritakan tentang pengalaman pendakianmu..."
-              placeholderTextColor={Colors.textTertiary}
-              multiline
-            />
-            <Text style={styles.label}>Skill Level</Text>
-            <View style={styles.chipRow}>
-              {skillLevels.map(skill => {
-                const config = skillLevelConfig[skill];
-                const active = profileData.skillLevel === skill;
-                return (
-                  <TouchableOpacity
-                    key={skill}
-                    style={[
-                      styles.chip,
-                      active && [styles.chipActive, { borderColor: config.color, backgroundColor: config.bg }],
-                    ]}
-                    onPress={() => setProfileData({ ...profileData, skillLevel: skill })}
-                    activeOpacity={0.7}
-                  >
-                    <View style={styles.chipContent}>
-                      <Icon name={config.icon} size={14} color={active ? config.color : Colors.textSecondary} style={styles.chipIcon} />
-                      <Text style={[styles.chipText, active && { color: config.color, fontWeight: '700' }]}>{config.label}</Text>
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-            <TouchableOpacity style={styles.saveBtn} onPress={handleSave} activeOpacity={0.85}>
-              <Text style={styles.saveBtnText}>Simpan Perubahan</Text>
-            </TouchableOpacity>
-          </>
-        ) : (
-          <>
-            <InfoRow icon="account-edit" label="Bio" value={profileData.bio} iconColor={Colors.primary} />
-            <InfoRow icon="hiking" label="Skill Level" value={currentSkillConfig.label} iconColor={currentSkillConfig.color} />
-            <InfoRow icon="phone" label="Nomor Telepon" value={user?.phone || 'Belum diisi'} iconColor={Colors.info} />
-            <InfoRow icon="email" label="Email" value={user?.email || 'Belum diisi'} iconColor={Colors.warning} />
-          </>
-        )}
-      </Card>
-
-      {/* Verification Section */}
-      <Card style={styles.card} onPress={() => setShowUpgradeModal(true)}>
-        <SectionHeader
-          title="Verifikasi Identitas"
-          subtitle="Tingkatkan kepercayaan dan akses fitur premium"
-          icon="shield-check"
-          iconBg={Colors.warningFaded}
-          iconColor={Colors.warning}
-          action={<Icon name="chevron-right" size={20} color={Colors.textTertiary} />}
-        />
-        <View style={styles.verifyProgress}>
-          {[1, 2, 3].map(l => (
-            <View key={l} style={styles.verifyStep}>
-              <View style={[styles.verifyDot, level >= l && styles.verifyDotActive, { backgroundColor: level >= l ? Colors.success : Colors.border }]} />
-              <View style={styles.verifyStepInfo}>
-                <Text style={styles.verifyStepTitle}>
-                  {l === 1 && 'Level 1: Email & Telepon'}
-                  {l === 2 && 'Level 2: KTP & Selfie'}
-                  {l === 3 && 'Level 3: Sertifikasi/Guide'}
-                </Text>
-                <Text style={[styles.verifyStepDesc, { color: level >= l ? Colors.textSecondary : Colors.textTertiary }]}>
-                  {l === 1 && 'Verifikasi dasar akun'}
-                  {l === 2 && 'Verifikasi identitas resmi'}
-                  {l === 3 && 'Verifikasi keahlian pendakian'}
-                </Text>
-              </View>
-              {level >= l && <Icon name="check-circle" size={20} color={Colors.success} />}
-            </View>
-          ))}
-        </View>
-      </Card>
-
-      {/* Emergency Contact Section */}
-      <Card style={styles.card}>
-        <SectionHeader
-          title="Kontak Darurat"
-          subtitle="Akan dihubungi jika terjadi kecelakaan saat pendakian"
-          icon="account-heart"
-          iconBg={Colors.dangerFaded}
-          iconColor={Colors.danger}
-        />
-        <View style={styles.lockBanner}>
-          <Icon name="lock" size={14} color={Colors.primary} />
-          <Text style={styles.lockText}>Terenskripsi end-to-end</Text>
-        </View>
-        <TextInput
-          style={styles.input}
-          value={emergencyContact.name}
-          onChangeText={t => setEmergencyContact({ ...emergencyContact, name: t })}
-          placeholder="Nama Kontak Darurat"
-          placeholderTextColor={Colors.textTertiary}
-        />
-        <TextInput
-          style={styles.input}
-          value={emergencyContact.phone}
-          onChangeText={t => setEmergencyContact({ ...emergencyContact, phone: t })}
-          placeholder="Nomor Telepon (WhatsApp aktif)"
-          placeholderTextColor={Colors.textTertiary}
-          keyboardType="phone-pad"
-        />
-        <TextInput
-          style={[styles.input, styles.inputLast]}
-          value={emergencyContact.relationship}
-          onChangeText={t => setEmergencyContact({ ...emergencyContact, relationship: t })}
-          placeholder="Hubungan (Orang Tua, Suami/Istri, Saudara, dll)"
-          placeholderTextColor={Colors.textTertiary}
-        />
-      </Card>
-
-      {/* Medical Info Section */}
-      <Card style={styles.card}>
-        <SectionHeader
-          title="Informasi Medis"
-          subtitle="Bantu tim SAR dan medis dalam keadaan darurat"
-          icon="heart-pulse"
-          iconBg={Colors.infoFaded}
-          iconColor={Colors.info}
-          action={
-            <Switch
-              value={showMedicalModal}
-              onValueChange={setShowMedicalModal}
-              trackColor={{ false: Colors.border, true: Colors.primary }}
-              thumbColor={Colors.surface}
-            />
-          }
-        />
-        {showMedicalModal && (
-          <>
-            <View style={styles.lockBanner}>
-              <Icon name="lock" size={14} color={Colors.primary} />
-              <Text style={styles.lockText}>Terenskripsi end-to-end — Hanya tim medis yang bisa akses</Text>
-            </View>
-            <TextInput
-              style={styles.input}
-              value={medicalInfo.bloodType}
-              onChangeText={t => setMedicalInfo({ ...medicalInfo, bloodType: t })}
-              placeholder="Golongan Darah (A+, B-, O+, AB+, dll)"
-              placeholderTextColor={Colors.textTertiary}
-            />
-            <TextInput
-              style={[styles.input, styles.multiline]}
-              value={medicalInfo.allergies}
-              onChangeText={t => setMedicalInfo({ ...medicalInfo, allergies: t })}
-              placeholder="Alergi (Obat, Makanan, Serangga, dll) — Pisahkan dengan koma"
-              placeholderTextColor={Colors.textTertiary}
-              multiline
-            />
-            <TextInput
-              style={[styles.input, styles.multiline]}
-              value={medicalInfo.conditions}
-              onChangeText={t => setMedicalInfo({ ...medicalInfo, conditions: t })}
-              placeholder="Kondisi Kesehatan (Asma, Diabetes, Hipertensi, dll) — Pisahkan dengan koma"
-              placeholderTextColor={Colors.textTertiary}
-              multiline
-            />
-            <TextInput
-              style={[styles.input, styles.multiline, styles.inputLast]}
-              value={medicalInfo.medications}
-              onChangeText={t => setMedicalInfo({ ...medicalInfo, medications: t })}
-              placeholder="Obat yang Dikonsumsi Rutin — Pisahkan dengan koma"
-              placeholderTextColor={Colors.textTertiary}
-              multiline
-            />
-          </>
-        )}
-      </Card>
-
-      {/* Climbing History Section */}
-      <Card style={styles.card}>
-        <SectionHeader
-          title="Riwayat Pendakian"
-          subtitle={`${tripHistory.length} gunung sudah didaki`}
-          icon="terrain"
-          iconBg={Colors.primaryFaded}
-          iconColor={Colors.primary}
-        />
-        <View style={styles.tripList}>
-          {tripHistory.map(trip => (
-            <TouchableOpacity key={trip.id} style={styles.tripRow} activeOpacity={0.7}>
-              <View style={[styles.tripIconCircle, { backgroundColor: trip.bg }]}>
-                <Icon name="terrain" size={22} color={trip.color} />
-              </View>
-              <View style={styles.tripInfo}>
-                <Text style={styles.tripName}>{trip.mountain}</Text>
-                <Text style={styles.tripMeta}>{trip.height} mdpl · {trip.date}</Text>
-              </View>
-              <StatusBadge text={trip.status} color={trip.color} bg={trip.bg} />
-            </TouchableOpacity>
-          ))}
-          {tripHistory.length === 0 && (
-            <View style={styles.emptyState}>
-              <Icon name="terrain" size={32} color={Colors.textTertiary} />
-              <Text style={styles.emptyText}>Belum ada riwayat pendakian</Text>
-              <Text style={styles.emptySubText}>Mulai rencanakan pendakian pertama mu di tab Peta</Text>
-            </View>
           )}
         </View>
-      </Card>
 
-      {/* Verification Modal */}
-      <Modal visible={showUpgradeModal} animationType="slide" transparent onRequestClose={() => setShowUpgradeModal(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalHandle} />
-            <Text style={styles.modalTitle}>Tingkatkan Verifikasi</Text>
-            <Text style={styles.modalSubtitle}>Verifikasi level lebih tinggi membuka akses ke gunung terbatas dan fitur premium</Text>
-            {[
-              { level: 1, bg: Colors.badgeBronze, desc: 'Email & Telepon terverifikasi', icon: 'email', title: 'Bronze' },
-              { level: 2, bg: Colors.badgeSilver, desc: 'KTP & Selfie verifikasi', icon: 'card-account-details', title: 'Silver' },
-              { level: 3, bg: Colors.badgeGold, desc: 'Sertifikasi Guide / Porter', icon: 'certificate', title: 'Gold' },
-            ].map(lv => (
-              <View key={lv.level} style={styles.levelRow}>
-                <View style={[styles.levelBadge, { backgroundColor: lv.bg }]}>
-                  <Icon name={lv.icon} size={18} color={Colors.textInverse} />
-                </View>
-                <View style={styles.levelInfo}>
-                  <Text style={styles.levelTitle}>{lv.title}</Text>
-                  <Text style={styles.levelDesc}>{lv.desc}</Text>
-                </View>
-                {level >= lv.level ? (
-                  <Icon name="check-circle" size={24} color={Colors.success} />
-                ) : (
-                  <Text style={[styles.levelLocked, { color: Colors.textTertiary }]}>Terkunci</Text>
-                )}
-              </View>
-            ))}
-            <TouchableOpacity style={styles.closeBtn} onPress={() => setShowUpgradeModal(false)} activeOpacity={0.85}>
-              <Text style={styles.closeBtnText}>Tutup</Text>
+        {/* Stats Grid */}
+        <View style={styles.statsGrid}>
+          {stats.map((stat, i) => (
+            <StatCard key={stat.label} {...stat} />
+          ))}
+        </View>
+
+        {/* Skill Level */}
+        <SectionHeader
+          title="Level Keterampilan"
+          subtitle="Tingkat keahlian pendakian Anda"
+          icon="trophy"
+          action={
+            <TouchableOpacity
+              onPress={() => setShowSkillModal(true)}
+              activeOpacity={0.7}
+              style={styles.editLink}
+            >
+              <Icon name="pencil" size={16} color={Colors.primary} />
+              <Text style={styles.editLinkText}>Ubah</Text>
             </TouchableOpacity>
+          }
+        />
+        <View style={styles.skillCard}>
+          <View style={styles.currentSkill}>
+            <View style={[styles.currentSkillBadge, { backgroundColor: currentSkillConfig.bg }]}>
+              <Icon name={currentSkillConfig.icon} size={24} color={currentSkillConfig.color} />
+            </View>
+            <View style={styles.currentSkillInfo}>
+              <Text style={styles.currentSkillLabel}>Level Saat Ini</Text>
+              <Text style={[styles.currentSkillValue, { color: currentSkillConfig.color }]}>
+                {currentSkillConfig.label}
+              </Text>
+            </View>
+          </View>
+          <View style={styles.skillChips}>
+            {Object.keys(skillLevelConfig).map((key) => (
+              <SkillChip
+                key={key}
+                level={key as keyof typeof skillLevelConfig}
+                active={profileData.skillLevel === key}
+                onPress={() => handleSkillSelect(key as keyof typeof skillLevelConfig)}
+              />
+            ))}
           </View>
         </View>
-      </Modal>
-    </ScrollView>
+
+        {/* Emergency Contact */}
+        <SectionHeader
+          title="Kontak Darurat"
+          subtitle="Akan dihubungi saat SOS diaktifkan"
+          icon="phone-alert"
+          iconColor={Colors.danger}
+          iconBg={Colors.dangerFaded}
+        />
+        <Card style={styles.card}>
+          <InfoRow
+            icon="account-heart"
+            iconColor={Colors.danger}
+            iconBg={Colors.dangerFaded}
+            label="Nama"
+            value={emergencyContactState.name}
+            editable={isEditing}
+            onPress={() => {
+              isEditing &&
+              Alert.prompt('Nama Kontak', '', (text) => setEmergencyContactState({ ...emergencyContactState, name: text }));
+            }}
+          />
+          <InfoRow
+            icon="phone"
+            iconColor={Colors.info}
+            iconBg={Colors.infoFaded}
+            label="Telepon"
+            value={emergencyContactState.phone}
+            editable={isEditing}
+            onPress={() => {
+              isEditing &&
+              Alert.prompt('Nomor Telepon', '', (text) => setEmergencyContactState({ ...emergencyContactState, phone: text }), 'plain-text');
+            }}
+          />
+          <InfoRow
+            icon="account-group"
+            iconColor={Colors.accent}
+            iconBg={Colors.accentFaded}
+            label="Hubungan"
+            value={emergencyContactState.relationship}
+            editable={isEditing}
+            onPress={() => {
+              isEditing &&
+              Alert.prompt('Hubungan', '', (text) => setEmergencyContactState({ ...emergencyContactState, relationship: text }));
+            }}
+          />
+        </Card>
+
+        {/* Medical Info */}
+        <SectionHeader
+          title="Informasi Medis"
+          subtitle="Di-enkripsi end-to-end, hanya terlihat SAR saat SOS"
+          icon="medical-bag"
+          iconColor={Colors.info}
+          iconBg={Colors.infoFaded}
+          action={
+            <TouchableOpacity
+              onPress={() => setShowMedicalModal(true)}
+              activeOpacity={0.7}
+              style={styles.editLink}
+            >
+              <Icon name="pencil" size={16} color={Colors.primary} />
+              <Text style={styles.editLinkText}>Edit</Text>
+            </TouchableOpacity>
+          }
+        />
+        <Card style={styles.card}>
+          <InfoRow
+            icon="drop"
+            iconColor={Colors.danger}
+            iconBg={Colors.dangerFaded}
+            label="Golongan Darah"
+            value={medicalInfoState.bloodType}
+            editable
+            onPress={() => {
+              const buttons = [
+                'A+',
+                'A-',
+                'B+',
+                'B-',
+                'AB+',
+                'AB-',
+                'O+',
+                'O-',
+                'Batal',
+              ].map((t) => ({
+                text: t,
+                onPress: t !== 'Batal' ? () => setMedicalInfoState({ ...medicalInfoState, bloodType: t }) : undefined,
+                style: t === 'Batal' ? ('cancel' as const) : ('default' as const),
+              }));
+              Alert.alert('Golongan Darah', '', buttons);
+            }}
+          />
+          <InfoRow
+            icon="alert-circle-outline"
+            iconColor={Colors.warning}
+            iconBg={Colors.warningFaded}
+            label="Alergi"
+            value={medicalInfoState.allergies}
+            editable
+          />
+          <InfoRow
+            icon="heart-pulse"
+            iconColor={Colors.accent}
+            iconBg={Colors.accentFaded}
+            label="Kondisi Medis"
+            value={medicalInfoState.conditions}
+            editable
+          />
+          <InfoRow
+            icon="pill"
+            iconColor={Colors.info}
+            iconBg={Colors.infoFaded}
+            label="Obat Rutin"
+            value={medicalInfoState.medications}
+            editable
+          />
+        </Card>
+
+        {/* Trip History */}
+        <SectionHeader
+          title="Riwayat Pendakian"
+          subtitle={`${tripHistory.length} gunung telah didaki`}
+          icon="clock-outline"
+        />
+        <Card style={styles.card}>
+          {tripHistory.map((trip) => (
+            <TripRow
+              key={trip.id}
+              {...trip}
+              onPress={() => navigation.navigate('MountainDetail', { mountainId: trip.id })}
+            />
+          ))}
+        </Card>
+
+        {/* Verification Progress */}
+        <SectionHeader
+          title="Progres Verifikasi"
+          subtitle="Tingkatkan kepercayaan komunitas"
+          icon="shield-check"
+          iconColor={Colors.primary}
+          iconBg={Colors.primaryFaded}
+        />
+        <Card style={styles.card}>
+          {[
+            { level: 1, title: 'Verifikasi Dasar', desc: 'Email & Nomor Telepon', icon: 'email-check', color: Colors.success, done: user.verificationLevel >= 1 },
+            { level: 2, title: 'Verifikasi Identitas', desc: 'KTP + Selfie (Face Match)', icon: 'card-account-details', color: Colors.warning, done: user.verificationLevel >= 2 },
+            { level: 3, title: 'Verifikasi Guide', desc: 'Sertifikat Guide Resmi', icon: 'certificate', color: Colors.primary, done: user.verificationLevel >= 3 },
+          ].map((step) => (
+            <View key={step.level} style={styles.verifyStep}>
+              <View
+                style={[
+                  styles.verifyDotWrapper,
+                  step.done && styles.verifyDotDone,
+                  { borderColor: step.color, backgroundColor: step.done ? step.color : 'transparent' },
+                ]}
+              >
+                {step.done && <Icon name="check" size={12} color={Colors.textInverse} style={styles.verifyDotCheck} />}
+              </View>
+              <View style={styles.verifyStepInfo}>
+                <View style={styles.verifyStepHeader}>
+                  <Icon name={step.icon} size={18} color={step.color} style={styles.verifyStepIcon} />
+                  <Text style={styles.verifyStepTitle}>{step.title}</Text>
+                </View>
+                <Text style={styles.verifyStepDesc}>{step.desc}</Text>
+              </View>
+              {!step.done && step.level > 1 && (
+                <TouchableOpacity
+                  style={[styles.verifyActionBtn, { backgroundColor: step.color }]}
+                  onPress={() => navigation.navigate('VerifyIdentity')}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.verifyActionBtnText}>Mulai</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          ))}
+        </Card>
+
+        {isEditing && (
+          <Button title="Simpan Semua Perubahan" onPress={handleSave} style={styles.saveBtnBottom} />
+        )}
+
+        <View style={styles.bottomSpacer} />
+      </ScrollView>
+    </KeyboardAvoidingView>
+      <>
+        <SkillLevelModal
+          visible={showSkillModal}
+          onClose={() => setShowSkillModal(false)}
+          currentLevel={profileData.skillLevel}
+          onSelect={handleSkillSelect}
+        />
+        <MedicalInfoModal
+          visible={showMedicalModal}
+          onClose={() => setShowMedicalModal(false)}
+          medicalInfo={medicalInfoState}
+          onSave={(data) => setMedicalInfoState(data)}
+        />
+      </>
+    </View>
+  );
+};
+
+// Skill Level Modal
+const SkillLevelModal: React.FC<{
+  visible: boolean;
+  onClose: () => void;
+  currentLevel: string;
+  onSelect: (level: keyof typeof skillLevelConfig) => void;
+}> = ({ visible, onClose, currentLevel, onSelect }) => {
+  if (!visible) return null;
+
+  return (
+    <TouchableOpacity style={styles.modalOverlay} onPress={onClose} activeOpacity={1}>
+      <View style={styles.modalContent}>
+        <View style={styles.modalHandle} />
+        <Text style={styles.modalTitle}>Pilih Level Keterampilan</Text>
+        <Text style={styles.modalSubtitle}>Menentukan rekomendasi gunung & rute yang cocok</Text>
+        {Object.entries(skillLevelConfig).map(([key, config]) => (
+          <TouchableOpacity
+            key={key as keyof typeof skillLevelConfig}
+            style={[
+              styles.modalLevelRow,
+              currentLevel === key && styles.modalLevelActive,
+              { borderColor: config.color },
+            ]}
+            onPress={() => {
+              onSelect(key as keyof typeof skillLevelConfig);
+              onClose();
+            }}
+            activeOpacity={0.7}
+          >
+            <View style={[styles.modalLevelBadge, { backgroundColor: config.bg }]}>
+              <Icon name={config.icon} size={20} color={config.color} />
+            </View>
+            <View style={styles.modalLevelInfo}>
+              <Text style={[
+                styles.modalLevelTitle,
+                currentLevel === key && { color: config.color, fontWeight: '700' },
+              ]}>
+                {config.label}
+              </Text>
+              <Text style={styles.modalLevelDesc}>
+                {key === 'beginner' ? 'Gunung <2000mdpl, rute populer, cocok pemula' :
+                 key === 'intermediate' ? 'Gunung 2000-3000mdpl, butuh stamina & persiapan' :
+                 key === 'advanced' ? 'Gunung 3000mdpl+, teknis, cuaca ekstrem' :
+                 'Eksplorasi, puncak tak ternama, pengalaman SAR'}
+              </Text>
+            </View>
+            {currentLevel === key && (
+              <View style={[styles.modalCheck, { backgroundColor: config.color }]}>
+                <Icon name="check" size={16} color={Colors.textInverse} />
+              </View>
+            )}
+          </TouchableOpacity>
+        ))}
+        <TouchableOpacity style={styles.modalCloseBtn} onPress={onClose} activeOpacity={0.7}>
+          <Text style={styles.modalCloseBtnText}>Batal</Text>
+        </TouchableOpacity>
+      </View>
+    </TouchableOpacity>
+  );
+}
+
+// Medical Info Modal
+const MedicalInfoModal: React.FC<{
+  visible: boolean;
+  onClose: () => void;
+  medicalInfo: any;
+  onSave: (data: any) => void;
+}> = ({ visible, onClose, medicalInfo, onSave }) => {
+  if (!visible) return null;
+  const [data, setData] = useState(medicalInfo);
+
+  return (
+    <TouchableOpacity style={styles.modalOverlay} onPress={onClose} activeOpacity={1}>
+      <View style={styles.modalContent}>
+        <View style={styles.modalHandle} />
+        <Text style={styles.modalTitle}>Informasi Medis</Text>
+        <Text style={styles.modalSubtitle}>Di-enkripsi, hanya tim SAR yang bisa lihat saat SOS</Text>
+        <View style={styles.modalForm}>
+          <Text style={styles.modalFormLabel}>Golongan Darah</Text>
+          <View style={styles.bloodTypeGrid}>
+            {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((type) => (
+              <TouchableOpacity
+                key={type}
+                style={[
+                  styles.bloodTypeBtn,
+                  data.bloodType === type && styles.bloodTypeBtnActive,
+                  { borderColor: data.bloodType === type ? Colors.danger : Colors.border },
+                ]}
+                onPress={() => setData({ ...data, bloodType: type })}
+                activeOpacity={0.7}
+              >
+                <Text style={[
+                  styles.bloodTypeBtnText,
+                  data.bloodType === type && { color: Colors.textInverse },
+                ]}>
+                  {type}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          <Input
+            label="Alergi (pisahkan dengan koma)"
+            value={data.allergies}
+            onChangeText={(v) => setData({ ...data, allergies: v })}
+            placeholder="Contoh: Kacang, Penisilin, Debu"
+            multiline
+            containerStyle={styles.modalInput}
+          />
+          <Input
+            label="Kondisi Medis"
+            value={data.conditions}
+            onChangeText={(v) => setData({ ...data, conditions: v })}
+            placeholder="Contoh: Asma, Hipertensi, Diabetes"
+            multiline
+            containerStyle={styles.modalInput}
+          />
+          <Input
+            label="Obat Rutin"
+            value={data.medications}
+            onChangeText={(v) => setData({ ...data, medications: v })}
+            placeholder="Contoh: Inhaler, Obat tekanan darah"
+            multiline
+            containerStyle={styles.modalInput}
+          />
+        </View>
+        <View style={styles.modalActions}>
+          <Button variant="outline" title="Batal" onPress={onClose} style={styles.modalCancelBtn} />
+          <Button title="Simpan" onPress={() => { onSave(data); onClose(); }} style={styles.modalSaveBtn} />
+        </View>
+      </View>
+    </TouchableOpacity>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
-  content: { padding: Spacing.screenPadding, paddingBottom: Spacing.xxl, gap: Spacing.lg },
+  container: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  scrollView: {
+    flex: 1,
+  },
+  content: {
+    padding: Spacing.screenPadding,
+    paddingBottom: Spacing.xxxl,
+    gap: Spacing.xl,
+  },
+  emptyState: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: Spacing.xxxl,
+    gap: Spacing.md,
+  },
+  emptyText: {
+    ...Typography.h3,
+    color: Colors.text,
+    fontWeight: '700',
+  },
+  emptySubText: {
+    ...Typography.body2,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+  },
 
   // Hero
   hero: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
+    alignItems: 'flex-start',
+    gap: Spacing.lg,
     backgroundColor: Colors.surface,
     borderRadius: BorderRadius.xl,
     borderWidth: 1,
     borderColor: Colors.border,
-    padding: Spacing.md,
+    padding: Spacing.lg,
     ...Shadows.md,
   },
-  avatarWrapper: { position: 'relative', flexShrink: 0 },
+  avatarWrapper: {
+    position: 'relative',
+    flexShrink: 0,
+  },
+  avatar: {
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    backgroundColor: Colors.primaryLight,
+  },
   cameraBtn: {
     position: 'absolute',
     bottom: 0,
     right: 0,
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     backgroundColor: Colors.primary,
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 3,
     borderColor: Colors.surface,
+    ...Shadows.sm,
   },
-  heroInfo: { flex: 1, gap: 4 },
-  heroName: { ...Typography.h3, color: Colors.text, fontWeight: '800' },
-  heroEmail: { ...Typography.caption, color: Colors.textSecondary },
-  verifyPill: {
+  heroInfo: {
+    flex: 1,
+    gap: Spacing.xs,
+  },
+  heroName: {
+    ...Typography.h3,
+    color: Colors.text,
+    fontWeight: '800',
+  },
+  heroEmail: {
+    ...Typography.body2,
+    color: Colors.textSecondary,
+  },
+  verifyRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    marginTop: 4,
-    alignSelf: 'flex-start',
+    gap: Spacing.sm,
+    marginTop: Spacing.xs,
+    flexWrap: 'wrap',
+  },
+  upgradeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     backgroundColor: Colors.primaryFaded,
-    paddingHorizontal: 10,
+    paddingHorizontal: Spacing.sm,
     paddingVertical: 4,
     borderRadius: BorderRadius.round,
   },
-  verifyText: { fontSize: 11, fontWeight: '700' },
-  settingsBtn: { alignSelf: 'flex-start', padding: 4 },
+  upgradeBtnText: {
+    ...Typography.caption,
+    color: Colors.primary,
+    fontWeight: '700',
+  },
+  settingsBtn: {
+    padding: Spacing.sm,
+    alignSelf: 'flex-start',
+  },
+  saveBtnHero: {
+    marginTop: Spacing.sm,
+    alignSelf: 'flex-start',
+  },
 
   // Stats Grid
-  statsGrid: { flexDirection: 'row', gap: Spacing.sm },
+  statsGrid: {
+    flexDirection: 'row',
+    gap: Spacing.md,
+  },
   statCard: {
     flex: 1,
     alignItems: 'center',
@@ -519,24 +848,154 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.sm,
     ...Shadows.sm,
   },
-  statIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+  statCardPressable: {
+    // pressed state handled by activeOpacity
+  },
+  statIconWrapper: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  statValue: { ...Typography.h3, color: Colors.text, fontWeight: '800' },
-  statLabel: { ...Typography.caption, color: Colors.textSecondary },
+  statValue: {
+    ...Typography.h4,
+    fontWeight: '800',
+  },
+  statLabel: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+  },
 
-  // Cards
-  card: { gap: Spacing.md, padding: Spacing.md },
+  // Section Header
   sectionHeader: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: Spacing.md,
+  },
+  sectionHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: Spacing.md,
   },
-  sectionIcon: {
+  sectionIconWrapper: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  sectionTextWrapper: {
+    gap: 2,
+  },
+  sectionTitle: {
+    ...Typography.h4,
+    color: Colors.text,
+    fontWeight: '700',
+  },
+  sectionSubtitle: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+  },
+  editLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  editLinkText: {
+    ...Typography.body2,
+    color: Colors.primary,
+    fontWeight: '600',
+  },
+
+  // Skill Card
+  skillCard: {
+    gap: Spacing.md,
+  },
+  currentSkill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    padding: Spacing.md,
+    backgroundColor: Colors.muted,
+    borderRadius: BorderRadius.lg,
+  },
+  currentSkillBadge: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  currentSkillInfo: {
+    flex: 1,
+    gap: 2,
+  },
+  currentSkillLabel: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  currentSkillValue: {
+    ...Typography.h4,
+    fontWeight: '800',
+  },
+  skillChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
+  },
+  skillChip: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.round,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+  },
+  skillChipActive: {
+    borderWidth: 2,
+  },
+  skillChipContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  skillChipText: {
+    ...Typography.body2,
+    fontWeight: '500',
+  },
+  activeDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    marginLeft: 4,
+  },
+
+  // Card
+  card: {
+    gap: 0,
+  },
+
+  // Info Row
+  infoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    paddingVertical: Spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.borderLight,
+  },
+  infoRowPressable: {
+    // pressed state handled by activeOpacity
+  },
+  infoRowEditable: {
+    // editable styling
+  },
+  infoIconWrapper: {
     width: 40,
     height: 40,
     borderRadius: 20,
@@ -544,86 +1003,32 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexShrink: 0,
   },
-  sectionText: { flex: 1, gap: 2 },
-  sectionTitle: { ...Typography.subtitle1, color: Colors.text, fontWeight: '700' },
-  sectionSubtitle: { ...Typography.caption, color: Colors.textSecondary },
-
-  // Info Rows
-  infoRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.md, paddingVertical: Spacing.xs },
-  infoIconWrapper: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    justifyContent: 'center',
-    alignItems: 'center',
-    flexShrink: 0,
+  infoContent: {
+    flex: 1,
+    gap: 2,
+    minWidth: 0,
   },
-  infoContent: { flex: 1, gap: 2 },
-  infoLabel: { ...Typography.caption, color: Colors.textSecondary, fontWeight: '600' },
-  infoValue: { ...Typography.body2, color: Colors.text },
-
-  // Form
-  label: { ...Typography.caption, color: Colors.textSecondary, fontWeight: '600', marginBottom: 4, marginTop: Spacing.xs },
-  input: {
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: BorderRadius.md,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    fontSize: 16,
+  infoLabel: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    fontWeight: '500',
+  },
+  infoValue: {
+    ...Typography.body1,
     color: Colors.text,
-    backgroundColor: Colors.surface,
-    marginBottom: Spacing.sm,
   },
-  inputLast: { marginBottom: 0 },
-  multiline: { height: 80, textAlignVertical: 'top', paddingTop: Spacing.sm },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginBottom: Spacing.sm },
-  chip: {
-    paddingVertical: Spacing.xs,
-    paddingHorizontal: Spacing.md,
-    borderRadius: BorderRadius.round,
-    backgroundColor: Colors.muted,
-    borderWidth: 1,
-    borderColor: Colors.border,
+  chevron: {
+    marginLeft: Spacing.sm,
   },
-  chipActive: { backgroundColor: Colors.primaryFaded, borderColor: Colors.primary },
-  chipContent: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  chipIcon: { marginTop: 1 },
-  chipText: { ...Typography.body2, color: Colors.text, fontWeight: '500' },
-  saveBtn: { backgroundColor: Colors.primary, paddingVertical: Spacing.sm, borderRadius: BorderRadius.md, alignItems: 'center', marginTop: Spacing.xs },
-  saveBtnText: { color: Colors.textInverse, fontWeight: '700', fontSize: 16 },
 
-  // Lock Banner
-  lockBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-    backgroundColor: Colors.primaryFaded,
-    paddingVertical: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-    borderRadius: BorderRadius.md,
-    marginBottom: Spacing.md,
-  },
-  lockText: { ...Typography.caption, color: Colors.primary, fontWeight: '600' },
-
-  // Verify Progress
-  verifyProgress: { marginTop: Spacing.xs },
-  verifyStep: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.xs },
-  verifyDot: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: Colors.border, flexShrink: 0 },
-  verifyDotActive: { borderColor: Colors.success, backgroundColor: Colors.success },
-  verifyStepInfo: { flex: 1, gap: 2 },
-  verifyStepTitle: { ...Typography.body2, color: Colors.text, fontWeight: '600' },
-  verifyStepDesc: { ...Typography.caption },
-
-  // Trip List
-  tripList: { gap: Spacing.sm },
+  // Trip Row
   tripRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.md,
-    padding: Spacing.sm,
-    backgroundColor: Colors.muted,
-    borderRadius: BorderRadius.md,
+    paddingVertical: Spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.borderLight,
   },
   tripIconCircle: {
     width: 44,
@@ -631,32 +1036,137 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     justifyContent: 'center',
     alignItems: 'center',
+    flexShrink: 0,
   },
-  tripInfo: { flex: 1, gap: 2 },
-  tripName: { ...Typography.body1, color: Colors.text, fontWeight: '600' },
-  tripMeta: { ...Typography.caption, color: Colors.textSecondary },
+  tripInfo: {
+    flex: 1,
+    gap: 4,
+    minWidth: 0,
+  },
+  tripName: {
+    ...Typography.body1,
+    color: Colors.text,
+    fontWeight: '600',
+  },
+  tripMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
+  tripMetaText: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+  },
+  tripMetaDot: {
+    ...Typography.caption,
+    color: Colors.textTertiary,
+  },
   statusBadge: {
     paddingHorizontal: Spacing.sm,
     paddingVertical: 4,
     borderRadius: BorderRadius.round,
+    flexShrink: 0,
   },
-  statusText: { ...Typography.caption, fontWeight: '700' },
+  statusText: {
+    ...Typography.caption,
+    fontWeight: '700',
+  },
 
-  // Empty State
-  emptyState: { alignItems: 'center', paddingVertical: Spacing.xl, gap: Spacing.sm },
-  emptyText: { ...Typography.subtitle2, color: Colors.text, fontWeight: '600' },
-  emptySubText: { ...Typography.caption, color: Colors.textSecondary, textAlign: 'center' },
+  // Verification Steps
+  verifyStep: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    paddingVertical: Spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.borderLight,
+  },
+  verifyDotWrapper: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 2,
+    justifyContent: 'center',
+    alignItems: 'center',
+    flexShrink: 0,
+  },
+  verifyDotDone: {
+    // done state handled by backgroundColor
+  },
+  verifyDotCheck: {
+    // check icon
+  },
+  verifyStepInfo: {
+    flex: 1,
+    gap: 2,
+    minWidth: 0,
+  },
+  verifyStepHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
+  verifyStepIcon: {
+    // icon
+  },
+  verifyStepTitle: {
+    ...Typography.body1,
+    color: Colors.text,
+    fontWeight: '600',
+  },
+  verifyStepDesc: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+  },
+  verifyActionBtn: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.round,
+    flexShrink: 0,
+  },
+  verifyActionBtnText: {
+    ...Typography.caption,
+    color: Colors.textInverse,
+    fontWeight: '700',
+  },
 
-  // Modal
-  modalOverlay: { flex: 1, backgroundColor: Colors.overlay, justifyContent: 'flex-end' },
+  // Status Badge
+  verifyStatusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 4,
+    borderRadius: BorderRadius.round,
+    alignSelf: 'flex-start',
+  },
+  badgeIcon: {
+    marginTop: 1,
+  },
+  badgeText: {
+    ...Typography.caption,
+    fontWeight: '700',
+  },
+
+  // Save Buttons
+  saveBtnBottom: {
+    marginTop: Spacing.md,
+  },
+
+  // Modals
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: Colors.overlay,
+    justifyContent: 'flex-end',
+  },
   modalContent: {
     backgroundColor: Colors.surface,
     borderTopLeftRadius: BorderRadius.xl,
     borderTopRightRadius: BorderRadius.xl,
-    padding: Spacing.lg,
-    paddingBottom: Spacing.xl,
-    gap: Spacing.md,
-    ...Shadows.xl,
+    padding: Spacing.xl,
+    paddingBottom: Spacing.xxxl,
+    gap: Spacing.lg,
+    maxHeight: '85%',
   },
   modalHandle: {
     alignSelf: 'center',
@@ -664,18 +1174,123 @@ const styles = StyleSheet.create({
     height: 4,
     borderRadius: 2,
     backgroundColor: Colors.border,
-    marginBottom: Spacing.sm,
+    marginBottom: Spacing.md,
   },
-  modalTitle: { ...Typography.h3, color: Colors.text, fontWeight: '800', textAlign: 'center' },
-  modalSubtitle: { ...Typography.body2, color: Colors.textSecondary, textAlign: 'center' },
-  levelRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.sm, borderBottomWidth: 1, borderBottomColor: Colors.borderLight },
-  levelBadge: { width: 44, height: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center', flexShrink: 0 },
-  levelInfo: { flex: 1, gap: 2 },
-  levelTitle: { ...Typography.body1, color: Colors.text, fontWeight: '700' },
-  levelDesc: { ...Typography.caption, color: Colors.textSecondary },
-  levelLocked: { ...Typography.caption, fontWeight: '600' },
-  closeBtn: { backgroundColor: Colors.primary, paddingVertical: Spacing.md, borderRadius: BorderRadius.md, alignItems: 'center', marginTop: Spacing.md },
-  closeBtnText: { color: Colors.textInverse, fontWeight: '700', fontSize: 16 },
+  modalTitle: {
+    ...Typography.h3,
+    color: Colors.text,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  modalSubtitle: {
+    ...Typography.body2,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+  },
+  modalLevelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    padding: Spacing.md,
+    borderRadius: BorderRadius.lg,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+  },
+  modalLevelActive: {
+    borderWidth: 2,
+    backgroundColor: Colors.primaryFaded,
+  },
+  modalLevelBadge: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    justifyContent: 'center',
+    alignItems: 'center',
+    flexShrink: 0,
+  },
+  modalLevelInfo: {
+    flex: 1,
+    gap: 2,
+  },
+  modalLevelTitle: {
+    ...Typography.body1,
+    color: Colors.text,
+    fontWeight: '600',
+  },
+  modalLevelDesc: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+  },
+  modalCheck: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalForm: {
+    gap: Spacing.lg,
+  },
+  modalFormLabel: {
+    ...Typography.body2,
+    color: Colors.text,
+    fontWeight: '600',
+  },
+  bloodTypeGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
+  },
+  bloodTypeBtn: {
+    width: 56,
+    height: 40,
+    borderRadius: BorderRadius.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  bloodTypeBtnActive: {
+    backgroundColor: Colors.danger,
+    borderColor: Colors.danger,
+  },
+  bloodTypeBtnText: {
+    ...Typography.body2,
+    color: Colors.text,
+    fontWeight: '600',
+  },
+  modalInput: {
+    marginTop: Spacing.xs,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    gap: Spacing.md,
+    marginTop: Spacing.md,
+  },
+  modalCancelBtn: {
+    flex: 1,
+  },
+  modalSaveBtn: {
+    flex: 1,
+  },
+  modalCloseBtn: {
+    backgroundColor: Colors.muted,
+    paddingVertical: Spacing.md,
+    borderRadius: BorderRadius.lg,
+    alignItems: 'center',
+    marginTop: Spacing.md,
+  },
+  modalCloseBtnText: {
+    ...Typography.button,
+    color: Colors.text,
+    fontWeight: '600',
+  },
+
+  bottomSpacer: {
+    height: Spacing.xxxl,
+  },
 });
 
 export default ProfileScreen;
