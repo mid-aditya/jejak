@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { NextPage } from 'next';
 import Head from 'next/head';
 import {
@@ -7,24 +7,13 @@ import {
   CheckBadgeIcon,
   UserGroupIcon,
   FunnelIcon,
+  ArrowPathIcon,
 } from '@heroicons/react/24/outline';
 import { format } from 'date-fns';
 import Layout from '@/components/Layout';
 import DataTable, { Column } from '@/components/DataTable';
 import toast from 'react-hot-toast';
-
-interface User {
-  id: string;
-  name: string;
-  email: string;
-  role: 'user' | 'operator' | 'admin' | 'tn_admin' | 'moderator';
-  verificationLevel: 0 | 1 | 2 | 3;
-  avatar?: string;
-  joinedAt: string;
-  lastActive: string;
-  tripsCount: number;
-  status: 'active' | 'banned' | 'suspended';
-}
+import { fetchUsers, transformBackendUser, banUser, verifyUser, User } from '@/services/dashboard';
 
 const roleColors: Record<string, string> = {
   user: 'bg-gray-100 text-gray-700',
@@ -32,6 +21,14 @@ const roleColors: Record<string, string> = {
   admin: 'bg-red-100 text-red-700',
   tn_admin: 'bg-blue-100 text-blue-700',
   moderator: 'bg-amber-100 text-amber-700',
+};
+
+const roleLabels: Record<string, string> = {
+  user: 'Pengguna',
+  operator: 'Operator',
+  admin: 'Admin',
+  tn_admin: 'TN Admin',
+  moderator: 'Moderator',
 };
 
 const verificationLabels: Record<number, { label: string; color: string }> = {
@@ -42,35 +39,56 @@ const verificationLabels: Record<number, { label: string; color: string }> = {
 };
 
 const UsersPage: NextPage = () => {
-  const [users, setUsers] = useState<User[]>([
-    { id: '1', name: 'Ahmad Wijaya', email: 'ahmad@example.com', role: 'user', verificationLevel: 2, joinedAt: '2024-01-15', lastActive: '2024-08-20', tripsCount: 12, status: 'active' },
-    { id: '2', name: 'Sarah Indonesia', email: 'sarah@example.com', role: 'operator', verificationLevel: 3, joinedAt: '2023-06-10', lastActive: '2024-08-22', tripsCount: 45, status: 'active' },
-    { id: '3', name: 'Budi Santoso', email: 'budi@example.com', role: 'user', verificationLevel: 1, joinedAt: '2024-03-20', lastActive: '2024-08-18', tripsCount: 3, status: 'active' },
-    { id: '4', name: 'Diana Putri', email: 'diana@example.com', role: 'moderator', verificationLevel: 3, joinedAt: '2023-01-05', lastActive: '2024-08-22', tripsCount: 0, status: 'active' },
-    { id: '5', name: 'Rizky Pratama', email: 'rizky@example.com', role: 'user', verificationLevel: 0, joinedAt: '2024-08-15', lastActive: '2024-08-21', tripsCount: 1, status: 'active' },
-    { id: '6', name: 'Admin Utama', email: 'admin@jejak.id', role: 'admin', verificationLevel: 3, joinedAt: '2022-01-01', lastActive: '2024-08-22', tripsCount: 0, status: 'active' },
-    { id: '7', name: 'Hiker Bandit', email: 'bandit@example.com', role: 'user', verificationLevel: 1, joinedAt: '2024-02-28', lastActive: '2024-07-15', tripsCount: 8, status: 'banned' },
-    { id: '8', name: 'TN Officer', email: 'tn@gunung.id', role: 'tn_admin', verificationLevel: 3, joinedAt: '2023-03-15', lastActive: '2024-08-22', tripsCount: 0, status: 'active' },
-  ]);
-  const [loading, setLoading] = useState(false);
+  const [users, setUsers] = useState<User[]>([]);
+  const [loading, setLoading] = useState(true);
   const [filterRole, setFilterRole] = useState<string>('all');
   const [filterVerification, setFilterVerification] = useState<string>('all');
+
+  const fetchUsersData = useCallback(async () => {
+    setLoading(true);
+    try {
+      // Fetch all users (large page size) for client-side pagination in DataTable
+      const result = await fetchUsers({ page: 1, limit: 500 });
+      const transformedUsers = result.data.map(transformBackendUser);
+      setUsers(transformedUsers);
+    } catch (err) {
+      console.error('Failed to fetch users:', err);
+      toast.error('Gagal memuat data pengguna');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchUsersData();
+  }, [fetchUsersData]);
 
   const handleBanUser = useCallback(async (userId: string) => {
     if (!confirm('Yakin ingin melarang pengguna ini?')) return;
 
-    setUsers(prev => prev.map(u => u.id === userId ? { ...u, status: 'banned' } : u));
-    toast.success('Pengguna telah dilarang');
+    const success = await banUser(userId);
+    if (success) {
+      setUsers(prev => prev.map(u => u.id === userId ? { ...u, status: 'banned' } : u));
+      toast.success('Pengguna telah dilarang');
+    } else {
+      toast.error('Gagal melarang pengguna');
+    }
   }, []);
 
   const handleVerifyUser = useCallback(async (userId: string) => {
-    setUsers(prev => prev.map(u => u.id === userId ? { ...u, verificationLevel: Math.min(3, u.verificationLevel + 1) as User['verificationLevel'] } : u));
-    toast.success('Verifikasi pengguna diperbarui');
+    const updated = await verifyUser(userId);
+    if (updated) {
+      const transformed = transformBackendUser(updated);
+      setUsers(prev => prev.map(u => u.id === userId ? { ...u, verificationLevel: transformed.verificationLevel } : u));
+      toast.success('Pengguna berhasil diverifikasi');
+    } else {
+      toast.error('Gagal memverifikasi pengguna');
+    }
   }, []);
 
-  const filteredUsers = users.filter(user => {
+  const filteredUsers = users.filter((user) => {
     if (filterRole !== 'all' && user.role !== filterRole) return false;
-    if (filterVerification !== 'all' && user.verificationLevel !== parseInt(filterVerification)) return false;
+    if (filterVerification !== 'all' && user.verificationLevel !== parseInt(filterVerification, 10)) return false;
     return true;
   });
 
@@ -99,7 +117,7 @@ const UsersPage: NextPage = () => {
       sortable: true,
       render: (user) => (
         <span className={`badge ${roleColors[user.role]}`}>
-          {({user: 'Pengguna', operator: 'Operator', admin: 'Admin', tn_admin: 'TN Admin', moderator: 'Moderator'})[user.role] ?? user.role}
+          {roleLabels[user.role] ?? user.role}
         </span>
       ),
     },
@@ -175,6 +193,14 @@ const UsersPage: NextPage = () => {
                   <option value="3">Premium</option>
                 </select>
               </div>
+              <button
+                onClick={() => { fetchUsersData(); }}
+                disabled={loading}
+                className="btn-secondary flex items-center gap-2"
+              >
+                <ArrowPathIcon className="w-4 h-4" />
+                Refresh
+              </button>
             </div>
           </div>
 
