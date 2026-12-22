@@ -1,7 +1,8 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialIcons';
-import { Colors, Typography, Spacing } from '../../../config/theme';
+import { View, Text, StyleSheet, StyleProp, ViewStyle } from 'react-native';
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import { useTheme } from '../../../config/ThemeContext';
+import { BorderRadius, Spacing, Typography } from '../../../config/theme';
 import Button from './Button';
 
 interface EmptyStateProps {
@@ -10,22 +11,64 @@ interface EmptyStateProps {
   message?: string;
   actionLabel?: string;
   onAction?: () => void;
+  compact?: boolean;
+  style?: StyleProp<ViewStyle>;
 }
 
 const EmptyState: React.FC<EmptyStateProps> = ({
-  icon = 'search-off',
+  icon = 'compass-outline',
   title,
   message,
   actionLabel,
   onAction,
+  compact = false,
+  style,
 }) => {
+  const { colors } = useTheme();
+
   return (
-    <View style={styles.container}>
-      <View style={styles.iconCircle}>
-        <Icon name={icon} size={32} color={Colors.textTertiary} />
+    <View
+      style={[
+        styles.container,
+        compact && styles.compact,
+        {
+          backgroundColor: colors.surface,
+          borderColor: colors.border,
+        },
+        style,
+      ]}
+    >
+      <View
+        style={[
+          styles.iconBox,
+          compact && styles.iconBoxCompact,
+          { backgroundColor: colors.muted, borderColor: colors.borderLight },
+        ]}
+      >
+        <Icon
+          name={icon}
+          size={compact ? 22 : 28}
+          color={colors.textSecondary}
+        />
       </View>
-      <Text style={styles.title}>{title}</Text>
-      {message ? <Text style={styles.message}>{message}</Text> : null}
+      <Text style={[Typography.subtitle1, { color: colors.text, textAlign: 'center' }]}>
+        {title}
+      </Text>
+      {message ? (
+        <Text
+          style={[
+            Typography.body2,
+            {
+              color: colors.textSecondary,
+              textAlign: 'center',
+              marginTop: 4,
+              maxWidth: 280,
+            },
+          ]}
+        >
+          {message}
+        </Text>
+      ) : null}
       {actionLabel && onAction ? (
         <Button
           title={actionLabel}
@@ -44,31 +87,29 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: Spacing.xl,
     paddingHorizontal: Spacing.lg,
+    borderRadius: BorderRadius.md,
+    borderWidth: 1,
   },
-  iconCircle: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: Colors.borderLight,
+  compact: {
+    paddingVertical: Spacing.lg,
+    paddingHorizontal: Spacing.md,
+  },
+  iconBox: {
+    width: 56,
+    height: 56,
+    borderRadius: BorderRadius.md,
+    borderWidth: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: Spacing.md,
+    marginBottom: Spacing.ms,
   },
-  title: {
-    ...Typography.subtitle1,
-    color: Colors.text,
-    fontWeight: '700',
-    textAlign: 'center',
-  },
-  message: {
-    ...Typography.body2,
-    color: Colors.textSecondary,
-    textAlign: 'center',
-    marginTop: Spacing.xs,
-    lineHeight: 20,
+  iconBoxCompact: {
+    width: 44,
+    height: 44,
+    marginBottom: Spacing.sm,
   },
   action: {
-    marginTop: Spacing.lg,
+    marginTop: Spacing.md,
   },
 });
 

@@ -5,13 +5,26 @@ import {
   ActivityIndicator,
   StyleSheet,
   ViewStyle,
+  TextStyle,
   StyleProp,
 } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialIcons';
-import { Colors, BorderRadius, Spacing } from '../../../config/theme';
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import { useTheme } from '../../../config/ThemeContext';
+import { BorderRadius, FontStyle, Spacing } from '../../../config/theme';
 
-export type ButtonVariant = 'default' | 'secondary' | 'outline' | 'ghost' | 'destructive' | 'danger' | 'primary';
-export type ButtonSize = 'sm' | 'md' | 'lg' | 'icon';
+export type ButtonVariant =
+  | 'primary'
+  | 'secondary'
+  | 'accent'
+  | 'outline'
+  | 'ghost'
+  | 'danger'
+  | 'destructive'
+  | 'hero'
+  | 'heroOutline'
+  | 'default';
+
+export type ButtonSize = 'sm' | 'md' | 'lg';
 
 interface ButtonProps {
   title: string;
@@ -19,53 +32,108 @@ interface ButtonProps {
   variant?: ButtonVariant;
   size?: ButtonSize;
   icon?: string;
+  iconRight?: string;
   loading?: boolean;
   disabled?: boolean;
+  fullWidth?: boolean;
   style?: StyleProp<ViewStyle>;
+  textStyle?: StyleProp<TextStyle>;
   testID?: string;
+  accessibilityLabel?: string;
 }
 
-// shadcn/ui button port: solid zinc-900 / emerald, outline hairline, ghost.
-const VARIANT_STYLES: Record<ButtonVariant, { bg: string; text: string; border: string }> = {
-  default: { bg: '#09090B', text: '#FAFAF9', border: '#09090B' },
-  primary: { bg: Colors.primary, text: '#FFFFFF', border: Colors.primary },
-  secondary: { bg: Colors.secondaryFaded, text: Colors.text, border: 'transparent' },
-  outline: { bg: 'transparent', text: Colors.text, border: Colors.border },
-  ghost: { bg: 'transparent', text: Colors.text, border: 'transparent' },
-  destructive: { bg: Colors.danger, text: '#FFFFFF', border: Colors.danger },
-  danger: { bg: Colors.danger, text: '#FFFFFF', border: Colors.danger },
-};
-
-const SIZE_STYLES: Record<ButtonSize, { height: number; px: number; fontSize: number }> = {
-  sm: { height: 36, px: 12, fontSize: 13 },
-  md: { height: 44, px: 16, fontSize: 14 },
-  lg: { height: 52, px: 20, fontSize: 15 },
-  icon: { height: 44, px: 0, fontSize: 16 },
+const SIZE_STYLES: Record<
+  ButtonSize,
+  { minHeight: number; px: number; fontSize: number; iconSize: number; hitSlop: number }
+> = {
+  sm: { minHeight: 38, px: 12, fontSize: 13, iconSize: 16, hitSlop: 4 },
+  md: { minHeight: 44, px: 16, fontSize: 14, iconSize: 18, hitSlop: 0 },
+  lg: { minHeight: 50, px: 20, fontSize: 15, iconSize: 19, hitSlop: 0 },
 };
 
 const Button: React.FC<ButtonProps> = ({
-  title, onPress, variant = 'primary', size = 'md',
-  icon, loading = false, disabled = false, style, testID,
+  title,
+  onPress,
+  variant = 'primary',
+  size = 'md',
+  icon,
+  iconRight,
+  loading = false,
+  disabled = false,
+  fullWidth = false,
+  style,
+  textStyle,
+  testID,
+  accessibilityLabel,
 }) => {
-  const v = VARIANT_STYLES[variant];
+  const { colors } = useTheme();
   const s = SIZE_STYLES[size];
-  const isDisabled = disabled || loading;
+  const isDisabled = disabled || loading || !onPress;
+
+  const palette: Record<ButtonVariant, { bg: string; text: string; border: string }> = {
+    default: { bg: colors.primary, text: colors.onPrimary, border: colors.primary },
+    primary: { bg: colors.primary, text: colors.onPrimary, border: colors.primary },
+    secondary: { bg: colors.muted, text: colors.text, border: colors.border },
+    accent: { bg: colors.accent, text: colors.onAccent, border: colors.accent },
+    outline: { bg: 'transparent', text: colors.text, border: colors.borderStrong },
+    ghost: { bg: 'transparent', text: colors.primary, border: 'transparent' },
+    danger: { bg: colors.sos, text: colors.onDanger, border: colors.sos },
+    destructive: { bg: colors.sos, text: colors.onDanger, border: colors.sos },
+    hero: { bg: colors.heroText, text: colors.primaryDark, border: colors.heroText },
+    heroOutline: {
+      bg: colors.heroSurface,
+      text: colors.heroText,
+      border: colors.heroSurfaceBorder,
+    },
+  };
+
+  const v = palette[variant];
+
   return (
     <TouchableOpacity
-      activeOpacity={0.85}
+      activeOpacity={0.78}
       onPress={onPress}
       disabled={isDisabled}
       testID={testID}
-      style={[styles.base, { backgroundColor: v.bg, borderColor: v.border, height: s.height, paddingHorizontal: s.px, opacity: isDisabled ? 0.5 : 1 }, style]}
+      hitSlop={
+        s.hitSlop > 0
+          ? { top: s.hitSlop, bottom: s.hitSlop, left: s.hitSlop, right: s.hitSlop }
+          : undefined
+      }
+      style={[
+        styles.base,
+        {
+          backgroundColor: v.bg,
+          borderColor: v.border,
+          minHeight: s.minHeight,
+          paddingHorizontal: s.px,
+          opacity: isDisabled ? 0.52 : 1,
+        },
+        fullWidth && styles.fullWidth,
+        style,
+      ]}
       accessibilityRole="button"
-      accessibilityState={{ disabled: isDisabled }}
+      accessibilityLabel={accessibilityLabel ?? title}
+      accessibilityState={{ disabled: isDisabled, busy: loading }}
     >
       {loading ? (
         <ActivityIndicator color={v.text} size="small" />
       ) : (
         <>
-          {icon && <Icon name={icon} size={s.fontSize + 4} color={v.text} />}
-          <Text style={[styles.text, { color: v.text, fontSize: s.fontSize }]}>{title}</Text>
+          {icon ? <Icon name={icon} size={s.iconSize} color={v.text} /> : null}
+          <Text
+            style={[
+              styles.text,
+              { color: v.text, fontSize: s.fontSize },
+              textStyle,
+            ]}
+            numberOfLines={1}
+          >
+            {title}
+          </Text>
+          {iconRight ? (
+            <Icon name={iconRight} size={s.iconSize} color={v.text} />
+          ) : null}
         </>
       )}
     </TouchableOpacity>
@@ -74,12 +142,21 @@ const Button: React.FC<ButtonProps> = ({
 
 const styles = StyleSheet.create({
   base: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    borderWidth: 1, borderRadius: BorderRadius.md, gap: Spacing.sm,
-    shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.06, shadowRadius: 2, elevation: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderRadius: BorderRadius.sm,
+    gap: Spacing.sm,
+    paddingVertical: 10,
   },
-  text: { fontWeight: '600', letterSpacing: 0.1 },
+  fullWidth: {
+    width: '100%',
+  },
+  text: {
+    ...FontStyle.bold,
+    letterSpacing: 0.1,
+  },
 });
 
 export default Button;

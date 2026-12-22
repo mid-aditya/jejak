@@ -1,42 +1,38 @@
-import React, { useMemo, useCallback, useState } from "react";
-import { View, Text, StyleSheet, ViewStyle } from "react-native";
-import MapboxGL, {
-  LineLayerStyle,
-} from "@react-native-mapbox-gl/maps";
-import Icon from "react-native-vector-icons/MaterialCommunityIcons";
-import { Colors, Typography, Spacing } from "../../config/theme";
-import type { Location } from "../store/slices/emergencySlice";
+import React, { useMemo, useCallback, useState } from 'react';
+import { View, Text, StyleSheet, ViewStyle, StyleProp } from 'react-native';
+import MapboxGL, { LineLayerStyle } from '@react-native-mapbox-gl/maps';
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import { useTheme } from '../../config/ThemeContext';
+import {
+  BorderRadius,
+  getDifficultyStyle,
+  Shadows,
+  Spacing,
+  Typography,
+} from '../../config/theme';
+import type { Location } from '../store/slices/emergencySlice';
 
-// CartoDB free tiles don't need a Mapbox token. If token is needed later,
-// set MAPBOX_TOKEN in env.ts. Empty token works with CartoDB.
 MapboxGL.setAccessToken('');
 
-// Pure OpenStreetMap raster tiles — no Mapbox token, no API key.
-// ponytail: uses the public OSM tile server (fine for dev/demo). For production
-// traffic, self-host tiles or use a paid OSM-based provider to respect
-// https://operations.osmfoundation.org/policies/tiles
 const OSM_STYLE = {
   version: 8,
-  name: "OSM",
+  name: 'OSM',
   sources: {
     osm: {
-      type: "raster",
+      type: 'raster',
       tiles: [
-        "https://a.tile.openstreetmap.org/{z}/{x}/{y}.png",
-        "https://b.tile.openstreetmap.org/{z}/{x}/{y}.png",
-        "https://c.tile.openstreetmap.org/{z}/{x}/{y}.png",
+        'https://a.tile.openstreetmap.org/{z}/{x}/{y}.png',
+        'https://b.tile.openstreetmap.org/{z}/{x}/{y}.png',
+        'https://c.tile.openstreetmap.org/{z}/{x}/{y}.png',
       ],
       tileSize: 256,
       maxzoom: 19,
-      attribution: "© OpenStreetMap contributors",
+      attribution: '© OpenStreetMap contributors',
     },
   },
-  layers: [{ id: "osm", type: "raster", source: "osm" }],
+  layers: [{ id: 'osm', type: 'raster', source: 'osm' }],
 } as const;
 
-// ── Types ─────────────────────────────────────────────────────────────────────
-// Accept either a GeoJSON position tuple [lng, lat] or a {latitude, longitude}
-// object so callers don't need to remember the lng/lat ordering.
 export type Coordinate = [number, number] | { latitude: number; longitude: number };
 
 const toGeoPosition = (coord: Coordinate): [number, number] =>
@@ -44,13 +40,13 @@ const toGeoPosition = (coord: Coordinate): [number, number] =>
 
 export interface MapMarker {
   id: string;
-  coordinate: Coordinate; // [longitude, latitude] tuple or { latitude, longitude }
+  coordinate: Coordinate;
   title?: string;
   description?: string;
-  type?: "mountain" | "danger" | "water" | "restpost" | "user" | "custom";
+  type?: 'mountain' | 'danger' | 'water' | 'restpost' | 'user' | 'custom';
   icon?: string;
   color?: string;
-  difficulty?: number; // 1-10 for mountains
+  difficulty?: number;
   isSOS?: boolean;
   onPress?: () => void;
 }
@@ -59,17 +55,17 @@ export interface DangerZone {
   id: string;
   coordinates: [number, number][];
   name: string;
-  severity: "high" | "medium" | "low";
+  severity: 'high' | 'medium' | 'low';
 }
 
 export interface OfflineRegion {
-  bounds: [[number, number], [number, number]]; // [sw, ne]
+  bounds: [[number, number], [number, number]];
   metadata: Record<string, any>;
 }
 
 export interface MapViewProps {
-  style?: ViewStyle;
-  centerCoordinate?: Coordinate; // [longitude, latitude] tuple or { latitude, longitude }
+  style?: StyleProp<ViewStyle>;
+  centerCoordinate?: Coordinate;
   zoomLevel?: number;
   showUserLocation?: boolean;
   showBreadcrumb?: boolean;
@@ -86,7 +82,7 @@ export interface MapViewProps {
 
 const MapView: React.FC<MapViewProps> = ({
   style,
-  centerCoordinate = [106.8275, -6.1754], // Default: Indonesia center
+  centerCoordinate = [110.5, -7.2],
   zoomLevel = 5,
   showUserLocation = false,
   showBreadcrumb = false,
@@ -100,29 +96,29 @@ const MapView: React.FC<MapViewProps> = ({
   onUserLocationUpdate,
   children,
 }) => {
+  const { colors } = useTheme();
   const cameraRef = React.useRef<MapboxGL.Camera>(null);
-  const [mapError, setMapError] = useState<string | null>(null);
+  const [mapError] = useState<string | null>(null);
 
-  // Layer styles
   const breadcrumbLayerStyle: LineLayerStyle = useMemo(
     () => ({
-      lineColor: Colors.breadcrumb,
-      lineWidth: 3,
-      lineOpacity: 0.8,
-      lineCap: "round",
-      lineJoin: "round",
+      lineColor: colors.breadcrumb,
+      lineWidth: 3.5,
+      lineOpacity: 0.9,
+      lineCap: 'round',
+      lineJoin: 'round',
     }),
-    [],
+    [colors.breadcrumb],
   );
 
   const dangerZoneLayerStyle: LineLayerStyle = useMemo(
     () => ({
-      lineColor: Colors.danger,
+      lineColor: colors.danger,
       lineWidth: 2,
-      lineOpacity: 0.6,
+      lineOpacity: 0.7,
       lineDashPattern: [2, 2],
     }),
-    [],
+    [colors.danger],
   );
 
   const handleLongPress = useCallback(
@@ -152,18 +148,16 @@ const MapView: React.FC<MapViewProps> = ({
     [onUserLocationUpdate],
   );
 
-  // Convert breadcrumb trail to GeoJSON feature collection
   const breadcrumbGeoJSON = useMemo(() => {
     if (!showBreadcrumb || breadcrumbTrail.length < 2) return null;
-
     return {
-      type: "FeatureCollection" as const,
+      type: 'FeatureCollection' as const,
       features: [
         {
-          type: "Feature" as const,
+          type: 'Feature' as const,
           properties: {},
           geometry: {
-            type: "LineString" as const,
+            type: 'LineString' as const,
             coordinates: breadcrumbTrail.map((p) => [p.longitude, p.latitude]),
           },
         },
@@ -171,17 +165,16 @@ const MapView: React.FC<MapViewProps> = ({
     };
   }, [showBreadcrumb, breadcrumbTrail]);
 
-  // GPX track as a bold route line on top of the basemap
   const gpxGeoJSON = useMemo(() => {
     if (gpxTrack.length < 2) return null;
     return {
-      type: "FeatureCollection" as const,
+      type: 'FeatureCollection' as const,
       features: [
         {
-          type: "Feature" as const,
+          type: 'Feature' as const,
           properties: {},
           geometry: {
-            type: "LineString" as const,
+            type: 'LineString' as const,
             coordinates: gpxTrack.map(toGeoPosition),
           },
         },
@@ -189,174 +182,150 @@ const MapView: React.FC<MapViewProps> = ({
     };
   }, [gpxTrack]);
 
-  // Convert danger zones to GeoJSON
   const dangerGeoJSON = useMemo(() => {
     if (dangerZones.length === 0) return null;
-
     return {
-      type: "FeatureCollection" as const,
+      type: 'FeatureCollection' as const,
       features: dangerZones.map((zone) => ({
-        type: "Feature" as const,
+        type: 'Feature' as const,
         properties: { id: zone.id, name: zone.name, severity: zone.severity },
         geometry: {
-          type: "Polygon" as const,
+          type: 'Polygon' as const,
           coordinates: [zone.coordinates],
         },
       })),
     };
   }, [dangerZones]);
 
-  // Marker rendering helper
   const renderMarker = (marker: MapMarker) => {
-    // Determine marker color based on type and difficulty
-    let markerBg = marker.color;
-    let markerBorder = Colors.surface;
-    let markerInnerColor = Colors.surface;
+    const isSOS = marker.isSOS === true;
+    const isBasecamp = marker.type === 'restpost';
 
-    if (!markerBg) {
-      if (marker.type === "mountain") {
-        // Color-code by difficulty for mountains
-        const diff = marker.difficulty ?? 5;
-        if (diff <= 3) { markerBg = Colors.success; markerBorder = Colors.successLight; }
-        else if (diff <= 6) { markerBg = Colors.warning; markerBorder = Colors.warningLight; }
-        else if (diff <= 8) { markerBg = Colors.accent; markerBorder = Colors.accentLight; }
-        else { markerBg = Colors.danger; markerBorder = Colors.dangerLight; }
-        markerInnerColor = Colors.surface;
-      } else if (marker.type === "danger") {
-        markerBg = Colors.danger;
-        markerBorder = Colors.dangerLight;
-        markerInnerColor = Colors.surface;
-      } else if (marker.type === "water") {
-        markerBg = Colors.waterSource;
-        markerBorder = Colors.infoLight;
-        markerInnerColor = Colors.surface;
-      } else if (marker.type === "restpost") {
-        markerBg = Colors.restPost;
-        markerBorder = '#A1887F';
-        markerInnerColor = Colors.surface;
-      } else if (marker.type === "user") {
-        markerBg = Colors.primary;
-        markerBorder = Colors.primaryLight;
-        markerInnerColor = Colors.surface;
+    let bg = marker.color;
+    let iconName = marker.icon ?? 'terrain';
+
+    if (!bg) {
+      if (isSOS || marker.type === 'danger') {
+        bg = colors.sos;
+        iconName = isSOS ? 'alarm-light' : 'alert-octagon';
+      } else if (marker.type === 'mountain') {
+        bg = getDifficultyStyle(marker.difficulty ?? 5, colors).bar;
+        iconName = 'terrain';
+      } else if (isBasecamp) {
+        bg = colors.primaryBrand;
+        iconName = 'tent';
+      } else if (marker.type === 'water') {
+        bg = colors.waterSource;
+        iconName = 'water';
       } else {
-        markerBg = Colors.accent;
-        markerBorder = Colors.accentLight;
-        markerInnerColor = Colors.surface;
+        bg = colors.primary;
+        iconName = 'map-marker';
       }
     }
 
-    const isSOS = marker.isSOS === true;
-
     return (
-      // @ts-ignore - PointAnnotation children work at runtime for custom icons
+      // @ts-ignore - PointAnnotation children render custom marker views in MapboxGL 8
       <MapboxGL.PointAnnotation
         key={marker.id}
         id={marker.id}
         coordinate={toGeoPosition(marker.coordinate)}
         title={marker.title}
-        onSelected={() => onMarkerPress?.(marker.id)}
+        onSelected={() => {
+          marker.onPress?.();
+          onMarkerPress?.(marker.id);
+        }}
       >
-        <View style={[styles.marker, { backgroundColor: markerBg, borderColor: markerBorder }]}>
-          <View style={[styles.markerInner, { backgroundColor: markerInnerColor }]} />
-          {isSOS && <View style={styles.sosPulse} />}
+        <View
+          style={[
+            isBasecamp ? styles.basecampMarker : styles.mountainMarker,
+            { backgroundColor: bg, borderColor: '#FFFFFF' },
+            isSOS && styles.sosMarker,
+            Shadows.sm,
+          ]}
+        >
+          <Icon name={iconName} size={isBasecamp ? 13 : 16} color="#FFFFFF" />
         </View>
       </MapboxGL.PointAnnotation>
     );
   };
 
   return (
-    <View style={[styles.container, style]}>
+    <View style={[styles.container, { backgroundColor: colors.muted }, style]}>
       {mapError ? (
-        <View style={styles.errorContainer}>
-          <Text style={styles.errorText}>Peta tidak tersedia</Text>
-          <Text style={styles.errorSub}>{mapError}</Text>
+        <View style={[styles.errorContainer, { backgroundColor: colors.muted }]}>
+          <Icon name="map-outline" size={28} color={colors.textSecondary} />
+          <Text style={[Typography.subtitle1, { color: colors.text, marginTop: Spacing.sm }]}>
+            Peta tidak tersedia
+          </Text>
+          <Text style={[Typography.caption, { color: colors.textSecondary, textAlign: 'center', marginTop: 4 }]}>
+            {mapError}
+          </Text>
         </View>
       ) : (
-      <MapboxGL.MapView
-        style={styles.map}
-        styleJSON={JSON.stringify(OSM_STYLE)}
-        logoEnabled={false}
-        compassEnabled={true}
-        attributionEnabled={false}
-        onLongPress={handleLongPress}
-      >
-        {/* Camera */}
-        <MapboxGL.Camera
-          ref={cameraRef}
-          centerCoordinate={toGeoPosition(centerCoordinate)}
-          zoomLevel={zoomLevel}
-          animationMode="flyTo"
-          animationDuration={300}
-        />
-
-        {/* User Location */}
-        {showUserLocation && (
-          <MapboxGL.UserLocation
-            onUpdate={handleUserLocationUpdate}
-            renderMode="native"
-            visible={true}
-            showsUserHeadingIndicator={true}
+        <MapboxGL.MapView
+          style={styles.map}
+          styleJSON={JSON.stringify(OSM_STYLE)}
+          logoEnabled={false}
+          compassEnabled={true}
+          attributionEnabled={false}
+          onLongPress={handleLongPress}
+        >
+          <MapboxGL.Camera
+            ref={cameraRef}
+            centerCoordinate={toGeoPosition(centerCoordinate)}
+            zoomLevel={zoomLevel}
+            animationMode="flyTo"
+            animationDuration={320}
           />
-        )}
 
-        {/* Markers */}
-        {markers.map(renderMarker)}
-
-        {/* Breadcrumb Trail */}
-        {breadcrumbGeoJSON && (
-          <MapboxGL.ShapeSource
-            id="breadcrumb-source"
-            shape={breadcrumbGeoJSON}
-          >
-            <MapboxGL.LineLayer
-              id="breadcrumb-layer"
-              style={breadcrumbLayerStyle}
+          {showUserLocation ? (
+            <MapboxGL.UserLocation
+              onUpdate={handleUserLocationUpdate}
+              renderMode="native"
+              visible={true}
+              showsUserHeadingIndicator={true}
             />
-          </MapboxGL.ShapeSource>
-        )}
+          ) : null}
 
-        {/* GPX track */}
-        {gpxGeoJSON && (
-          <MapboxGL.ShapeSource id="gpx-source" shape={gpxGeoJSON}>
-            <MapboxGL.LineLayer
-              id="gpx-layer"
-              style={{
-                lineColor: Colors.primary,
-                lineWidth: 4,
-                lineOpacity: 0.9,
-                lineCap: "round",
-                lineJoin: "round",
-              }}
-            />
-          </MapboxGL.ShapeSource>
-        )}
+          {markers.map(renderMarker)}
 
-        {/* Danger Zones */}
-        {dangerGeoJSON && (
-          <MapboxGL.ShapeSource id="danger-source" shape={dangerGeoJSON}>
-            <MapboxGL.LineLayer
-              id="danger-layer"
-              style={dangerZoneLayerStyle}
-            />
-            <MapboxGL.FillLayer
-              id="danger-fill"
-              style={{ fillColor: Colors.danger, fillOpacity: 0.1 }}
-            />
-          </MapboxGL.ShapeSource>
-        )}
+          {breadcrumbGeoJSON ? (
+            <MapboxGL.ShapeSource id="breadcrumb-source" shape={breadcrumbGeoJSON}>
+              <MapboxGL.LineLayer id="breadcrumb-layer" style={breadcrumbLayerStyle} />
+            </MapboxGL.ShapeSource>
+          ) : null}
 
-        {/* Offline Region */}
-        {offlineRegion && (
-          <MapboxGL.Images
-            images={{
-              "offline-bounds": { uri: "" },
-            }}
-          />
-        )}
+          {gpxGeoJSON ? (
+            <MapboxGL.ShapeSource id="gpx-source" shape={gpxGeoJSON}>
+              <MapboxGL.LineLayer
+                id="gpx-layer"
+                style={{
+                  lineColor: colors.trail,
+                  lineWidth: 4,
+                  lineOpacity: 0.9,
+                  lineCap: 'round',
+                  lineJoin: 'round',
+                }}
+              />
+            </MapboxGL.ShapeSource>
+          ) : null}
 
-        {/* Children (Weather overlay, etc.) */}
-        {children}
-      </MapboxGL.MapView>
+          {dangerGeoJSON ? (
+            <MapboxGL.ShapeSource id="danger-source" shape={dangerGeoJSON}>
+              <MapboxGL.LineLayer id="danger-layer" style={dangerZoneLayerStyle} />
+              <MapboxGL.FillLayer
+                id="danger-fill"
+                style={{ fillColor: colors.danger, fillOpacity: 0.14 }}
+              />
+            </MapboxGL.ShapeSource>
+          ) : null}
+
+          {offlineRegion ? (
+            <MapboxGL.Images images={{ 'offline-bounds': { uri: '' } }} />
+          ) : null}
+
+          {children}
+        </MapboxGL.MapView>
       )}
     </View>
   );
@@ -365,56 +334,38 @@ const MapView: React.FC<MapViewProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    overflow: "hidden",
+    overflow: 'hidden',
   },
   map: {
     flex: 1,
   },
-  marker: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    justifyContent: "center",
-    alignItems: "center",
+  mountainMarker: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
     borderWidth: 2,
-    borderColor: Colors.surface,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 4,
   },
-  markerInner: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: "#FFFFFF",
+  basecampMarker: {
+    width: 24,
+    height: 24,
+    borderRadius: BorderRadius.xs,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1.5,
   },
-  sosPulse: {
-    position: 'absolute',
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: Colors.danger,
-    opacity: 0.5,
+  sosMarker: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 2.5,
   },
   errorContainer: {
     flex: 1,
-    backgroundColor: Colors.borderLight,
-    justifyContent: "center",
-    alignItems: "center",
+    justifyContent: 'center',
+    alignItems: 'center',
     padding: Spacing.lg,
-  },
-  errorText: {
-    ...Typography.subtitle1,
-    color: Colors.text,
-    fontWeight: '700',
-    marginBottom: 4,
-  },
-  errorSub: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
-    textAlign: 'center',
   },
 });
 

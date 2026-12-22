@@ -1,7 +1,17 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, TextInputProps, StyleProp, ViewStyle } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialIcons';
-import { Colors, BorderRadius, Spacing } from '../../../config/theme';
+import {
+  View,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  StyleSheet,
+  TextInputProps,
+  StyleProp,
+  ViewStyle,
+} from 'react-native';
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import { useTheme } from '../../../config/ThemeContext';
+import { BorderRadius, FontStyle, Spacing, Typography } from '../../../config/theme';
 
 interface InputProps extends Omit<TextInputProps, 'style'> {
   label?: string;
@@ -9,54 +19,154 @@ interface InputProps extends Omit<TextInputProps, 'style'> {
   icon?: string;
   error?: string;
   containerStyle?: StyleProp<ViewStyle>;
+  wrapperStyle?: StyleProp<ViewStyle>;
 }
 
-/** shadcn Input: h-11, radius md, border zinc-200, focus ring emerald. */
-const Input: React.FC<InputProps> = ({ label, description, icon, error, secureTextEntry, containerStyle, editable = true, onFocus, onBlur, ...rest }) => {
+const Input: React.FC<InputProps> = ({
+  label,
+  description,
+  icon,
+  error,
+  secureTextEntry,
+  containerStyle,
+  wrapperStyle,
+  editable = true,
+  multiline = false,
+  onFocus,
+  onBlur,
+  ...rest
+}) => {
+  const { colors } = useTheme();
   const [hidden, setHidden] = useState(true);
   const [focused, setFocused] = useState(false);
-  const isSecure = !!secureTextEntry;
+  const isSecure = Boolean(secureTextEntry);
+
+  const borderColor = error
+    ? colors.danger
+    : focused
+      ? colors.ring
+      : colors.borderStrong;
+
   return (
-    <View style={styles.group}>
-      {label ? <Text style={styles.label}>{label}</Text> : null}
-      <View style={[styles.container, focused && styles.focused, !editable && styles.disabled, error ? styles.error : null, containerStyle]}>
-        {icon ? <Icon name={icon} size={18} color={error ? Colors.danger : Colors.textTertiary} /> : null}
+    <View style={[styles.group, wrapperStyle]}>
+      {label ? (
+        <Text style={[Typography.label, { color: colors.text }]}>{label}</Text>
+      ) : null}
+      <View
+        style={[
+          styles.container,
+          multiline && styles.containerMultiline,
+          {
+            backgroundColor: editable ? colors.surface : colors.muted,
+            borderColor,
+            borderWidth: focused || error ? 1.5 : 1,
+            opacity: editable ? 1 : 0.72,
+          },
+          containerStyle,
+        ]}
+      >
+        {icon ? (
+          <Icon
+            name={icon}
+            size={19}
+            color={error ? colors.danger : focused ? colors.primary : colors.textTertiary}
+            style={multiline ? styles.iconTop : undefined}
+          />
+        ) : null}
         <TextInput
           {...rest}
-          style={styles.input}
-          placeholderTextColor={Colors.textTertiary}
+          multiline={multiline}
+          style={[
+            styles.input,
+            multiline && styles.inputMultiline,
+            { color: colors.text },
+          ]}
+          placeholderTextColor={colors.textTertiary}
           secureTextEntry={isSecure && hidden}
           editable={editable}
-          onFocus={(e) => { setFocused(true); onFocus?.(e); }}
-          onBlur={(e) => { setFocused(false); onBlur?.(e); }}
+          accessibilityLabel={rest.accessibilityLabel ?? label}
+          onFocus={(e) => {
+            setFocused(true);
+            onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setFocused(false);
+            onBlur?.(e);
+          }}
         />
         {isSecure ? (
-          <TouchableOpacity onPress={() => setHidden((v) => !v)} hitSlop={8}>
-            <Icon name={hidden ? 'visibility' : 'visibility-off'} size={18} color={Colors.textTertiary} />
+          <TouchableOpacity
+            onPress={() => setHidden((v) => !v)}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            accessibilityRole="button"
+            accessibilityLabel={hidden ? 'Tampilkan password' : 'Sembunyikan password'}
+          >
+            <Icon
+              name={hidden ? 'eye-outline' : 'eye-off-outline'}
+              size={20}
+              color={colors.textSecondary}
+            />
           </TouchableOpacity>
         ) : null}
       </View>
-      {description && !error ? <Text style={styles.desc}>{description}</Text> : null}
-      {error ? <Text style={styles.errorText}>{error}</Text> : null}
+      {description && !error ? (
+        <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+          {description}
+        </Text>
+      ) : null}
+      {error ? (
+        <View style={styles.errorRow}>
+          <Icon name="alert-circle-outline" size={14} color={colors.dangerText} />
+          <Text style={[styles.errorText, { color: colors.dangerText }]}>{error}</Text>
+        </View>
+      ) : null}
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  group: { gap: 6 },
-  label: { fontSize: 13, fontWeight: '500', color: Colors.text },
-  desc: { fontSize: 12, color: Colors.textSecondary },
-  container: {
-    flexDirection: 'row', alignItems: 'center',
-    backgroundColor: Colors.surface, borderRadius: BorderRadius.md,
-    borderWidth: 1, borderColor: Colors.border,
-    paddingHorizontal: 12, height: 46, gap: 8,
+  group: {
+    gap: 6,
   },
-  focused: { borderColor: Colors.ring, shadowColor: Colors.ring, shadowOpacity: 0.15, shadowRadius: 4, elevation: 0 },
-  disabled: { backgroundColor: Colors.muted, opacity: 0.7 },
-  error: { borderColor: Colors.danger },
-  input: { flex: 1, fontSize: 14, color: Colors.text, paddingVertical: 0 },
-  errorText: { fontSize: 12, color: Colors.danger, fontWeight: '500' },
+  container: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: BorderRadius.sm,
+    paddingHorizontal: 12,
+    minHeight: 48,
+    gap: 10,
+  },
+  containerMultiline: {
+    alignItems: 'flex-start',
+    paddingVertical: 12,
+    minHeight: 88,
+  },
+  iconTop: {
+    marginTop: 2,
+  },
+  input: {
+    ...FontStyle.regular,
+    flex: 1,
+    fontSize: 15,
+    lineHeight: 20,
+    paddingVertical: 8,
+  },
+  inputMultiline: {
+    minHeight: 62,
+    textAlignVertical: 'top',
+    paddingVertical: 0,
+  },
+  errorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
+  errorText: {
+    ...FontStyle.medium,
+    fontSize: 12,
+    lineHeight: 16,
+    flex: 1,
+  },
 });
 
 export default Input;

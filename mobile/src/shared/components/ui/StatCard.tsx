@@ -1,7 +1,8 @@
 import React from 'react';
 import { View, Text, StyleSheet, StyleProp, ViewStyle } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialIcons';
-import { Colors, Typography, Spacing } from '../../../config/theme';
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import { useTheme } from '../../../config/ThemeContext';
+import { FontStyle, Spacing, Typography } from '../../../config/theme';
 import Card from './Card';
 
 interface StatCardProps {
@@ -12,48 +13,51 @@ interface StatCardProps {
   style?: StyleProp<ViewStyle>;
 }
 
-/** Compact metric card (duration, distance, elevation, speed...). */
 const StatCard: React.FC<StatCardProps> = ({
   value,
   label,
   icon,
-  color = Colors.primary,
+  color,
   style,
 }) => {
+  const { colors } = useTheme();
+  const iconColor = color ?? colors.primary;
+
   return (
     <Card padded style={[styles.card, style]}>
-      {icon ? (
-        <View style={[styles.iconCircle, { backgroundColor: `${color}1A` }]}>
-          <Icon name={icon} size={18} color={color} />
-        </View>
-      ) : null}
-      <Text style={styles.value}>{value}</Text>
-      <Text style={styles.label}>{label}</Text>
+      <View style={styles.topRow}>
+        <Text style={[Typography.caption, { color: colors.textSecondary, flex: 1 }]} numberOfLines={1}>
+          {label}
+        </Text>
+        {icon ? <Icon name={icon} size={16} color={iconColor} /> : null}
+      </View>
+      <Text
+        style={[styles.value, { color: colors.text }]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+      >
+        {value}
+      </Text>
     </Card>
   );
 };
 
 const styles = StyleSheet.create({
   card: {
-    alignItems: 'center',
+    padding: Spacing.ms,
+    gap: 6,
   },
-  iconCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    justifyContent: 'center',
+  topRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: Spacing.xs,
+    justifyContent: 'space-between',
+    gap: Spacing.xs,
   },
   value: {
-    ...Typography.subtitle1,
-    color: Colors.text,
-    fontWeight: '800',
-  },
-  label: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
-    marginTop: 2,
+    ...FontStyle.bold,
+    fontSize: 17,
+    lineHeight: 22,
+    fontVariant: ['tabular-nums'],
   },
 });
 

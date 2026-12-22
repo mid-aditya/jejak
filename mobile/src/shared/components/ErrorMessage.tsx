@@ -1,12 +1,9 @@
 import React from 'react';
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-} from 'react-native';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../config/theme';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import { useTheme } from '../../config/ThemeContext';
+import { BorderRadius, Spacing, Typography } from '../../config/theme';
+import { Button } from './ui';
 
 interface ErrorMessageProps {
   message: string;
@@ -18,157 +15,158 @@ interface ErrorMessageProps {
 
 const ErrorMessage: React.FC<ErrorMessageProps> = ({
   message,
-  title = 'Terjadi Kesalahan',
+  title = 'Gagal memuat data',
   onRetry,
-  retryLabel = 'Coba Lagi',
+  retryLabel = 'Coba lagi',
   variant = 'card',
 }) => {
+  const { colors } = useTheme();
+
   if (variant === 'inline') {
     return (
-      <View style={styles.inline}>
-        <Icon name="alert-circle" size={16} color={Colors.danger} />
-        <Text style={styles.inlineText}>{message}</Text>
-        {onRetry && (
-          <TouchableOpacity onPress={onRetry} style={styles.retryInline}>
-            <Text style={styles.retryInlineText}>{retryLabel}</Text>
+      <View
+        style={[
+          styles.inline,
+          { backgroundColor: colors.dangerFaded, borderColor: colors.danger },
+        ]}
+        accessibilityRole="alert"
+      >
+        <Icon name="alert-circle-outline" size={16} color={colors.dangerText} />
+        <Text
+          style={[
+            Typography.caption,
+            { color: colors.dangerText, flex: 1, marginLeft: Spacing.xs },
+          ]}
+        >
+          {message}
+        </Text>
+        {onRetry ? (
+          <TouchableOpacity
+            onPress={onRetry}
+            hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
+            accessibilityRole="button"
+          >
+            <Text style={[Typography.buttonSmall, { color: colors.dangerText }]}>
+              {retryLabel}
+            </Text>
           </TouchableOpacity>
-        )}
+        ) : null}
       </View>
     );
   }
 
   if (variant === 'fullscreen') {
     return (
-      <View style={styles.fullscreen}>
-        <Icon name="alert-circle" size={56} color={Colors.danger} style={{ marginBottom: Spacing.lg }} />
-        <Text style={styles.fullscreenTitle}>{title}</Text>
-        <Text style={styles.fullscreenMessage}>{message}</Text>
-        {onRetry && (
-          <TouchableOpacity onPress={onRetry} style={styles.retryButton}>
-            <Text style={styles.retryText}>{retryLabel}</Text>
-          </TouchableOpacity>
-        )}
+      <View
+        style={[styles.fullscreen, { backgroundColor: colors.background }]}
+        accessibilityRole="alert"
+      >
+        <View style={[styles.fullIcon, { backgroundColor: colors.dangerFaded }]}>
+          <Icon name="alert-circle-outline" size={32} color={colors.dangerText} />
+        </View>
+        <Text style={[Typography.h3, { color: colors.text, textAlign: 'center' }]}>
+          {title}
+        </Text>
+        <Text
+          style={[
+            Typography.body2,
+            {
+              color: colors.textSecondary,
+              textAlign: 'center',
+              marginTop: Spacing.xs,
+              marginBottom: Spacing.lg,
+              maxWidth: 280,
+            },
+          ]}
+        >
+          {message}
+        </Text>
+        {onRetry ? (
+          <Button title={retryLabel} icon="refresh" onPress={onRetry} />
+        ) : null}
       </View>
     );
   }
 
-  // card variant (default)
   return (
-    <View style={styles.card}>
-      <View style={styles.cardContent}>
-        <Icon name="alert-circle" size={22} color={Colors.danger} style={{ marginRight: Spacing.sm, marginTop: 2 }} />
-        <View style={styles.cardTextContainer}>
-          <Text style={styles.cardTitle}>{title}</Text>
-          <Text style={styles.cardMessage}>{message}</Text>
+    <View
+      style={[
+        styles.card,
+        { backgroundColor: colors.dangerFaded, borderColor: colors.danger },
+      ]}
+      accessibilityRole="alert"
+    >
+      <View style={styles.cardRow}>
+        <Icon
+          name="alert-circle-outline"
+          size={20}
+          color={colors.dangerText}
+          style={{ marginTop: 1 }}
+        />
+        <View style={styles.cardText}>
+          <Text style={[Typography.subtitle2, { color: colors.dangerText }]}>
+            {title}
+          </Text>
+          <Text style={[Typography.body2, { color: colors.dangerText, marginTop: 2 }]}>
+            {message}
+          </Text>
         </View>
       </View>
-      {onRetry && (
-        <TouchableOpacity onPress={onRetry} style={styles.cardRetry}>
-          <Text style={styles.cardRetryText}>{retryLabel}</Text>
-        </TouchableOpacity>
-      )}
+      {onRetry ? (
+        <View style={styles.cardFooter}>
+          <Button
+            title={retryLabel}
+            variant="danger"
+            size="sm"
+            icon="refresh"
+            onPress={onRetry}
+          />
+        </View>
+      ) : null}
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  // Inline variant
   inline: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: Spacing.sm,
-    backgroundColor: Colors.dangerFaded,
+    paddingHorizontal: Spacing.ms,
+    paddingVertical: Spacing.sm,
     borderRadius: BorderRadius.sm,
+    borderWidth: 1,
+    gap: Spacing.xs,
   },
-  inlineText: {
-    ...Typography.caption,
-    color: Colors.danger,
-    flex: 1,
-    marginLeft: Spacing.xs,
-  },
-  retryInline: {
-    marginLeft: Spacing.sm,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: Spacing.xs,
-  },
-  retryInlineText: {
-    ...Typography.caption,
-    color: Colors.danger,
-    fontWeight: '600',
-    textDecorationLine: 'underline',
-  },
-
-  // Card variant
   card: {
-    backgroundColor: Colors.dangerFaded,
     borderRadius: BorderRadius.md,
     borderWidth: 1,
-    borderColor: Colors.danger,
     padding: Spacing.md,
-    marginVertical: Spacing.sm,
-    ...Shadows.sm,
+    gap: Spacing.ms,
   },
-  cardContent: {
+  cardRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
+    gap: Spacing.sm,
   },
-  cardTextContainer: {
+  cardText: {
     flex: 1,
   },
-  cardTitle: {
-    ...Typography.subtitle2,
-    color: Colors.danger,
-    marginBottom: 2,
+  cardFooter: {
+    alignItems: 'flex-end',
   },
-  cardMessage: {
-    ...Typography.body2,
-    color: Colors.danger,
-    opacity: 0.9,
-  },
-  cardRetry: {
-    marginTop: Spacing.sm,
-    alignSelf: 'flex-end',
-    backgroundColor: Colors.danger,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderRadius: BorderRadius.sm,
-  },
-  cardRetryText: {
-    ...Typography.buttonSmall,
-    color: Colors.textInverse,
-  },
-
-  // Fullscreen variant
   fullscreen: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     padding: Spacing.xl,
-    backgroundColor: Colors.background,
   },
-  fullscreenTitle: {
-    ...Typography.h3,
-    color: Colors.text,
-    marginBottom: Spacing.sm,
-    textAlign: 'center',
-  },
-  fullscreenMessage: {
-    ...Typography.body1,
-    color: Colors.textSecondary,
-    textAlign: 'center',
-    marginBottom: Spacing.xl,
-    lineHeight: 24,
-  },
-  retryButton: {
-    backgroundColor: Colors.primary,
-    paddingHorizontal: Spacing.xl,
-    paddingVertical: Spacing.md,
+  fullIcon: {
+    width: 64,
+    height: 64,
     borderRadius: BorderRadius.md,
-    ...Shadows.md,
-  },
-  retryText: {
-    ...Typography.button,
-    color: Colors.textInverse,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.md,
   },
 });
 

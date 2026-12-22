@@ -1,37 +1,82 @@
 import React from 'react';
 import { View, Text, StyleSheet, ViewStyle, StyleProp } from 'react-native';
-import { Colors, BorderRadius } from '../../../config/theme';
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import { useTheme } from '../../../config/ThemeContext';
+import { BorderRadius, FontStyle } from '../../../config/theme';
 
-export type BadgeVariant = 'default' | 'secondary' | 'outline' | 'success' | 'warning' | 'destructive';
+export type BadgeVariant =
+  | 'default'
+  | 'primary'
+  | 'secondary'
+  | 'accent'
+  | 'outline'
+  | 'success'
+  | 'warning'
+  | 'info'
+  | 'destructive';
 
 interface BadgeProps {
   children: React.ReactNode;
   variant?: BadgeVariant;
+  icon?: string;
   style?: StyleProp<ViewStyle>;
 }
 
-const V: Record<BadgeVariant, { bg: string; fg: string; border: string }> = {
-  default: { bg: '#09090B', fg: '#FAFAF9', border: '#09090B' },
-  secondary: { bg: Colors.secondaryFaded, fg: Colors.text, border: 'transparent' },
-  outline: { bg: 'transparent', fg: Colors.text, border: Colors.border },
-  success: { bg: Colors.successFaded, fg: Colors.success, border: 'transparent' },
-  warning: { bg: Colors.warningFaded, fg: Colors.warning, border: 'transparent' },
-  destructive: { bg: Colors.dangerFaded, fg: Colors.danger, border: 'transparent' },
-};
+// Technical stamp-shaped status badge (6px radius, never a glowing capsule).
+const Badge: React.FC<BadgeProps> = ({
+  children,
+  variant = 'secondary',
+  icon,
+  style,
+}) => {
+  const { colors } = useTheme();
 
-/** shadcn Badge pill. */
-const Badge: React.FC<BadgeProps> = ({ children, variant = 'secondary', style }) => {
-  const c = V[variant];
+  const map: Record<BadgeVariant, { bg: string; fg: string; border: string }> = {
+    default: { bg: colors.primary, fg: colors.onPrimary, border: colors.primary },
+    primary: { bg: colors.primaryFaded, fg: colors.primary, border: 'transparent' },
+    secondary: { bg: colors.muted, fg: colors.textSecondary, border: 'transparent' },
+    accent: { bg: colors.accentFaded, fg: colors.accentText, border: 'transparent' },
+    outline: { bg: 'transparent', fg: colors.text, border: colors.borderStrong },
+    success: { bg: colors.successFaded, fg: colors.successText, border: 'transparent' },
+    warning: { bg: colors.warningFaded, fg: colors.warningText, border: 'transparent' },
+    info: { bg: colors.infoFaded, fg: colors.infoText, border: 'transparent' },
+    destructive: { bg: colors.dangerFaded, fg: colors.dangerText, border: 'transparent' },
+  };
+
+  const c = map[variant];
+
   return (
-    <View style={[styles.base, { backgroundColor: c.bg, borderColor: c.border }, style]}>
-      <Text style={[styles.text, { color: c.fg }]}>{children}</Text>
+    <View
+      style={[
+        styles.base,
+        { backgroundColor: c.bg, borderColor: c.border },
+        style,
+      ]}
+    >
+      {icon ? <Icon name={icon} size={12} color={c.fg} /> : null}
+      <Text style={[styles.text, { color: c.fg }]} numberOfLines={1}>
+        {children}
+      </Text>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  base: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 4, borderRadius: BorderRadius.round, borderWidth: 1 },
-  text: { fontSize: 11, fontWeight: '600' },
+  base: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: BorderRadius.xs,
+    borderWidth: 1,
+  },
+  text: {
+    ...FontStyle.semiBold,
+    fontSize: 11,
+    lineHeight: 14,
+  },
 });
 
 export default Badge;

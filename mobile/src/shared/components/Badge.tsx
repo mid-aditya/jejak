@@ -1,41 +1,37 @@
-import React from "react";
-import { View, Text, StyleSheet, Platform } from "react-native";
+import React from 'react';
+import { View, Text, StyleSheet } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
-import { Colors, Typography, Spacing, BorderRadius } from "../../config/theme";
+import { useTheme } from '../../config/ThemeContext';
+import { BorderRadius, FontStyle } from '../../config/theme';
 
-// ── Types ─────────────────────────────────────────────────────────────────────
 export type BadgeLevel = 1 | 2 | 3;
 
 interface BadgeProps {
   level: BadgeLevel;
-  size?: "small" | "medium" | "large";
+  size?: 'small' | 'medium' | 'large';
   showLabel?: boolean;
-  verified?: boolean; // Show checkmark
+  verified?: boolean;
 }
-
-const LEVEL_CONFIG: Record<
-  BadgeLevel,
-  { label: string; color: string; icon: string }
-> = {
-  1: { label: "Level 1", color: Colors.badgeBronze, icon: "medal" },
-  2: { label: "Level 2", color: Colors.badgeSilver, icon: "medal" },
-  3: { label: "Level 3", color: Colors.badgeGold, icon: "medal" },
-};
 
 const Badge: React.FC<BadgeProps> = ({
   level,
-  size = "medium",
+  size = 'medium',
   showLabel = true,
   verified = false,
 }) => {
-  const config = LEVEL_CONFIG[level];
-  const sizeConfig = {
-    small: { badgeSize: 24, iconSize: 12, fontSize: 9 },
-    medium: { badgeSize: 32, iconSize: 16, fontSize: 11 },
-    large: { badgeSize: 44, iconSize: 22, fontSize: 13 },
-  };
+  const { colors } = useTheme();
 
-  const { badgeSize, iconSize, fontSize } = sizeConfig[size];
+  const configMap: Record<BadgeLevel, { label: string; color: string }> = {
+    1: { label: 'Level 1', color: colors.badgeBronze },
+    2: { label: 'Level 2', color: colors.badgeSilver },
+    3: { label: 'Level 3', color: colors.badgeGold },
+  };
+  const config = configMap[level];
+  const dims = {
+    small: { box: 22, icon: 13, font: 10 },
+    medium: { box: 30, icon: 16, font: 11 },
+    large: { box: 40, icon: 20, font: 12 },
+  }[size];
 
   return (
     <View style={styles.container}>
@@ -43,62 +39,51 @@ const Badge: React.FC<BadgeProps> = ({
         style={[
           styles.badge,
           {
-            width: badgeSize,
-            height: badgeSize,
-            borderRadius: badgeSize / 2,
+            width: dims.box,
+            height: dims.box,
+            borderRadius: BorderRadius.xs,
             backgroundColor: config.color,
-            borderWidth: 2,
-            borderColor: verified ? Colors.success : "transparent",
+            borderWidth: verified ? 2 : 0,
+            borderColor: verified ? colors.success : 'transparent',
           },
         ]}
       >
         <Icon
-          name={verified ? "check" : config.icon}
-          size={iconSize}
-          color={Colors.textInverse}
+          name={verified ? 'check' : 'shield-check-outline'}
+          size={dims.icon}
+          color="#FFFFFF"
         />
       </View>
-      {showLabel && (
-        <Text style={[styles.label, { fontSize }]}>{config.label}</Text>
-      )}
+      {showLabel ? (
+        <Text style={[styles.label, { fontSize: dims.font, color: colors.textSecondary }]}>
+          {config.label}
+        </Text>
+      ) : null}
     </View>
   );
 };
 
-// ── Static Badge Components ───────────────────────────────────────────────────
-export const BadgeBronze: React.FC<Omit<BadgeProps, "level">> = (props) => (
+export const BadgeBronze: React.FC<Omit<BadgeProps, 'level'>> = (props) => (
   <Badge level={1} {...props} />
 );
-export const BadgeSilver: React.FC<Omit<BadgeProps, "level">> = (props) => (
+export const BadgeSilver: React.FC<Omit<BadgeProps, 'level'>> = (props) => (
   <Badge level={2} {...props} />
 );
-export const BadgeGold: React.FC<Omit<BadgeProps, "level">> = (props) => (
+export const BadgeGold: React.FC<Omit<BadgeProps, 'level'>> = (props) => (
   <Badge level={3} {...props} />
 );
 
 const styles = StyleSheet.create({
   container: {
-    alignItems: "center",
+    alignItems: 'center',
     gap: 2,
   },
   badge: {
-    justifyContent: "center",
-    alignItems: "center",
-    ...Platform.select({
-      ios: {
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.2,
-        shadowRadius: 2,
-      },
-      android: {
-        elevation: 2,
-      },
-    }),
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   label: {
-    color: Colors.textSecondary,
-    fontWeight: "600",
+    ...FontStyle.semiBold,
   },
 });
 

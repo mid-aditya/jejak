@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, Image, StyleSheet, StyleProp, ViewStyle } from 'react-native';
-import { Colors, Typography } from '../../../config/theme';
+import { useTheme } from '../../../config/ThemeContext';
+import { FontStyle } from '../../../config/theme';
 
 interface AvatarProps {
   name: string;
@@ -9,18 +10,46 @@ interface AvatarProps {
   style?: StyleProp<ViewStyle>;
 }
 
-/** Circular avatar: image if provided, otherwise initials on a tinted circle. */
-const Avatar: React.FC<AvatarProps> = ({ name, uri, size = 48, style }) => {
-  const initial = (name || '').trim().charAt(0).toUpperCase() || '?';
+const getInitials = (name: string): string => {
+  const parts = (name || '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
+  return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
+};
+
+const Avatar: React.FC<AvatarProps> = ({ name, uri, size = 44, style }) => {
+  const { colors } = useTheme();
+  const initials = getInitials(name);
   const circle = { width: size, height: size, borderRadius: size / 2 };
 
   return (
-    <View style={[styles.wrapper, circle, style]}>
+    <View
+      style={[
+        styles.wrapper,
+        circle,
+        {
+          backgroundColor: colors.primaryFaded,
+          borderColor: colors.border,
+        },
+        style,
+      ]}
+      accessibilityLabel={`Foto profil ${name || 'pengguna'}`}
+    >
       {uri ? (
-        <Image source={{ uri }} style={[styles.image, circle]} />
+        <Image source={{ uri }} style={[styles.image, circle]} resizeMode="cover" />
       ) : (
-        <View style={[styles.placeholder, circle]}>
-          <Text style={[styles.initial, { fontSize: size * 0.42 }]}>{initial}</Text>
+        <View style={[styles.placeholder, circle, { backgroundColor: colors.primaryFaded }]}>
+          <Text
+            style={[
+              styles.initial,
+              {
+                fontSize: Math.round(size * (initials.length > 1 ? 0.36 : 0.42)),
+                color: colors.primary,
+              },
+            ]}
+          >
+            {initials}
+          </Text>
         </View>
       )}
     </View>
@@ -30,7 +59,7 @@ const Avatar: React.FC<AvatarProps> = ({ name, uri, size = 48, style }) => {
 const styles = StyleSheet.create({
   wrapper: {
     overflow: 'hidden',
-    backgroundColor: Colors.primaryFaded,
+    borderWidth: 1,
   },
   image: {
     width: '100%',
@@ -39,14 +68,12 @@ const styles = StyleSheet.create({
   placeholder: {
     width: '100%',
     height: '100%',
-    backgroundColor: Colors.primaryFaded,
     justifyContent: 'center',
     alignItems: 'center',
   },
   initial: {
-    ...Typography.h3,
-    color: Colors.primary,
-    fontWeight: '800',
+    ...FontStyle.bold,
+    letterSpacing: 0.2,
   },
 });
 

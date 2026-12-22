@@ -1,23 +1,20 @@
 import React, { useMemo } from 'react';
-import {
-  View,
-  Text,
-  ActivityIndicator,
-  StyleSheet,
-  Animated,
-} from 'react-native';
-import { useAppSelector } from '../store';
+import { View, Text, ActivityIndicator, StyleSheet } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../config/theme';
+import { useAppSelector } from '../store';
+import { useTheme } from '../../config/ThemeContext';
+import { BorderRadius, Spacing, Typography } from '../../config/theme';
 
 interface OfflineIndicatorProps {
   showQueueCount?: boolean;
-  onSyncPress?: () => void;
 }
 
 const OfflineIndicator: React.FC<OfflineIndicatorProps> = ({
   showQueueCount = true,
 }) => {
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const { isOnline, isSyncing, queue, syncStatus } = useAppSelector(
     (state) => state.offline,
   );
@@ -27,106 +24,101 @@ const OfflineIndicator: React.FC<OfflineIndicatorProps> = ({
   const statusConfig = useMemo(() => {
     if (isSyncing) {
       return {
-        backgroundColor: Colors.info,
+        bg: colors.infoFaded,
+        fg: colors.infoText,
+        border: colors.info,
         icon: 'sync',
-        text: 'Menyinkronkan...',
+        text: 'Menyinkronkan data ke server...',
         show: true,
       };
     }
     if (!isOnline) {
       return {
-        backgroundColor: Colors.warning,
+        bg: colors.warningFaded,
+        fg: colors.warningText,
+        border: colors.warning,
         icon: 'wifi-off',
-        text: 'Offline - perubahan akan tersimpan',
+        text: 'Sedang offline. Perubahan disimpan di perangkat.',
         show: true,
       };
     }
     if (queueCount > 0) {
       return {
-        backgroundColor: Colors.accent,
+        bg: colors.accentFaded,
+        fg: colors.accentText,
+        border: colors.accent,
         icon: 'progress-clock',
         text: `${queueCount} perubahan menunggu sinkronisasi`,
         show: true,
       };
     }
-    if (syncStatus === 'success') {
-      return {
-        backgroundColor: Colors.success,
-        icon: 'check-circle',
-        text: 'Tersinkronisasi',
-        show: false, // Auto-hide after sync
-      };
-    }
     if (syncStatus === 'failed') {
       return {
-        backgroundColor: Colors.danger,
-        icon: 'alert-circle',
-        text: 'Sinkronisasi gagal',
+        bg: colors.dangerFaded,
+        fg: colors.dangerText,
+        border: colors.danger,
+        icon: 'alert-circle-outline',
+        text: 'Sinkronisasi gagal. Akan dicoba ulang saat sinyal stabil.',
         show: true,
       };
     }
-    return { backgroundColor: Colors.success, icon: '', text: '', show: false };
-  }, [isOnline, isSyncing, queueCount, syncStatus]);
+    return {
+      bg: 'transparent',
+      fg: colors.text,
+      border: 'transparent',
+      icon: '',
+      text: '',
+      show: false,
+    };
+  }, [isOnline, isSyncing, queueCount, syncStatus, colors]);
 
   if (!statusConfig.show) return null;
 
   return (
-    <View style={[styles.container, { backgroundColor: statusConfig.backgroundColor }]}>
-      <View style={styles.content}>
-        {!!statusConfig.icon && (
-          <Icon name={statusConfig.icon} size={14} color={Colors.textInverse} style={styles.icon} />
-        )}
-        <Text style={styles.text}>{statusConfig.text}</Text>
-
-        {isSyncing && (
-          <ActivityIndicator size="small" color={Colors.textInverse} style={styles.spinner} />
-        )}
-
-        {showQueueCount && queueCount > 0 && !isSyncing && (
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>{queueCount}</Text>
-          </View>
-        )}
-      </View>
+    <View
+      style={[
+        styles.container,
+        {
+          backgroundColor: statusConfig.bg,
+          borderBottomColor: statusConfig.border,
+          paddingTop: insets.top > 0 ? insets.top + 4 : 7,
+        },
+      ]}
+      accessibilityRole="alert"
+    >
+      <Icon name={statusConfig.icon} size={15} color={statusConfig.fg} />
+      <Text style={[Typography.caption, { color: statusConfig.fg, flex: 1 }]}>
+        {statusConfig.text}
+      </Text>
+      {isSyncing ? (
+        <ActivityIndicator size="small" color={statusConfig.fg} />
+      ) : null}
+      {showQueueCount && queueCount > 0 && !isSyncing ? (
+        <View style={[styles.badge, { borderColor: statusConfig.fg }]}>
+          <Text style={[Typography.monoSm, { color: statusConfig.fg }]}>
+            {queueCount}
+          </Text>
+        </View>
+      ) : null}
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
-    paddingVertical: Spacing.xs + 2,
-    paddingHorizontal: Spacing.md,
-    ...Shadows.sm,
-    zIndex: 100,
-  },
-  content: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-  },
-  icon: {
-    marginRight: Spacing.xs,
-  },
-  text: {
-    ...Typography.caption,
-    color: Colors.textInverse,
-    fontWeight: '600',
-    flex: 1,
-  },
-  spinner: {
-    marginLeft: Spacing.sm,
+    paddingBottom: 7,
+    paddingHorizontal: Spacing.md,
+    borderBottomWidth: 1,
+    gap: Spacing.sm,
+    zIndex: 100,
   },
   badge: {
-    backgroundColor: 'rgba(255,255,255,0.3)',
-    borderRadius: BorderRadius.round,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 2,
-    marginLeft: Spacing.sm,
-  },
-  badgeText: {
-    color: Colors.textInverse,
-    fontSize: 11,
-    fontWeight: '700',
+    borderWidth: 1,
+    borderRadius: BorderRadius.xs,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
   },
 });
 

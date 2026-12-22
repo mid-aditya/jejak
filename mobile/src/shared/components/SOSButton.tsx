@@ -1,19 +1,27 @@
-import React, { useRef, useCallback, useEffect, useMemo } from 'react';
+import React, { useRef, useCallback, useEffect, useState } from 'react';
 import {
   TouchableOpacity,
   Text,
   View,
   Animated,
   StyleSheet,
-  Platform,
   Vibration,
   Alert,
+  StyleProp,
+  ViewStyle,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useAppDispatch, useAppSelector } from '../store';
-import { triggerSOS, selectIsSOSActive, startSOSCountdown, decrementCountdown, clearSOSCountdown } from '../store/slices/emergencySlice';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../config/theme';
+import {
+  triggerSOS,
+  selectIsSOSActive,
+  startSOSCountdown,
+  decrementCountdown,
+  clearSOSCountdown,
+} from '../store/slices/emergencySlice';
+import { useTheme } from '../../config/ThemeContext';
+import { BorderRadius, FontStyle, Shadows, Spacing, Typography } from '../../config/theme';
 import { locationService } from '../services/location.service';
 
 const SOS_HOLD_DURATION = 3000;
@@ -22,53 +30,61 @@ const COUNTDOWN_SECONDS = 5;
 interface SOSButtonProps {
   onPress?: () => void;
   disabled?: boolean;
+  variant?: 'floating' | 'pad';
+  style?: StyleProp<ViewStyle>;
 }
 
-const SOSButton: React.FC<SOSButtonProps> = ({ onPress, disabled = false }) => {
+const SOSButton: React.FC<SOSButtonProps> = ({
+  onPress,
+  disabled = false,
+  variant = 'floating',
+  style,
+}) => {
+  const { colors, reduceMotion } = useTheme();
   const dispatch = useAppDispatch();
   const navigation = useNavigation<any>();
   const isSOSActive = useAppSelector(selectIsSOSActive);
   const countdown = useAppSelector((s) => s.emergency.countdownSeconds);
 
-  // Local flag for the pre-send countdown. Redux `isSOSActive` is only true
-  // *after* triggerSOS succeeds, so the initial activation countdown must not
-  // depend on it (otherwise the first SOS can never be sent).
-  const [activating, setActivating] = React.useState(false);
+  const [activating, setActivating] = useState(false);
+  const [holding, setHolding] = useState(false);
   const active = isSOSActive || activating;
 
-  // Animations
   const pulseAnim = useRef(new Animated.Value(1)).current;
-  const scaleAnim = useRef(new Animated.Value(1)).current;
   const holdProgress = useRef(new Animated.Value(0)).current;
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const countdownTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const justTriggeredRef = useRef(false);
 
-  // Pulsing animation when SOS is active (during countdown or already sent)
   useEffect(() => {
-    if (active) {
+    if (active && !reduceMotion) {
       const pulse = Animated.loop(
         Animated.sequence([
           Animated.timing(pulseAnim, {
-            toValue: 0.6,
-            duration: 800,
+            toValue: 1.12,
+            duration: 750,
             useNativeDriver: true,
           }),
           Animated.timing(pulseAnim, {
             toValue: 1,
-            duration: 800,
+            duration: 750,
             useNativeDriver: true,
           }),
         ]),
       );
       pulse.start();
-
       return () => pulse.stop();
-    } else {
-      pulseAnim.setValue(1);
     }
-  }, [active, pulseAnim]);
+    pulseAnim.setValue(1);
+  }, [active, pulseAnim, reduceMotion]);
 
-  // Countdown logic
+  useEffect(() => {
+    return () => {
+      if (holdTimer.current) clearTimeout(holdTimer.current);
+      if (countdownTimer.current) clearInterval(countdownTimer.current);
+    };
+  }, []);
+
   const sendSOS = useCallback(() => {
     locationService
       .getCurrentPosition()
@@ -76,7 +92,7 @@ const SOSButton: React.FC<SOSButtonProps> = ({ onPress, disabled = false }) => {
         dispatch(
           triggerSOS({
             location,
-            message: 'SOS Emergency - Saya butuh bantuan!',
+            message: 'SOS darurat: saya membutuhkan bantuan.',
           }),
         );
         setActivating(false);
@@ -87,7 +103,7 @@ const SOSButton: React.FC<SOSButtonProps> = ({ onPress, disabled = false }) => {
         setActivating(false);
         Alert.alert(
           'Lokasi tidak tersedia',
-          'Tidak dapat mendapatkan lokasi Anda. Pastikan GPS aktif dan izin lokasi diberikan.',
+          'Gagal membaca posisi GPS. Pastikan GPS aktif dan izin lokasi diberikan.',
           [{ text: 'OK' }],
         );
       });
@@ -96,6 +112,7 @@ const SOSButton: React.FC<SOSButtonProps> = ({ onPress, disabled = false }) => {
   const startCountdown = useCallback(() => {
     setActivating(true);
     dispatch(startSOSCountdown(COUNTDOWN_SECONDS));
+    if (countdownTimer.current) clearInterval(countdownTimer.current);
     countdownTimer.current = setInterval(() => {
       dispatch(decrementCountdown());
     }, 1000);
@@ -103,276 +120,353 @@ const SOSButton: React.FC<SOSButtonProps> = ({ onPress, disabled = false }) => {
 
   useEffect(() => {
     if (activating && countdown > 0) {
-      Vibration.vibrate(200);
+      Vibration.vibrate(140);
     }
-
     if (activating && countdown === 0) {
-      // Countdown finished - actually send SOS
       if (countdownTimer.current) {
         clearInterval(countdownTimer.current);
+        countdownTimer.current = null;
       }
-
-      locationService
-        .requestPermissions()
-        .then((granted) => {
-          if (granted) {
-            sendSOS();
-          } else {
-            dispatch(clearSOSCountdown());
-            setActivating(false);
-            Alert.alert(
-              'Izin Lokasi Diperlukan',
-              'Aktifkan izin lokasi agar SOS dapat mengirim posisi Anda.',
-              [{ text: 'OK' }],
-            );
-          }
-        });
+      locationService.requestPermissions().then((granted) => {
+        if (granted) {
+          sendSOS();
+        } else {
+          dispatch(clearSOSCountdown());
+          setActivating(false);
+          Alert.alert(
+            'Izin lokasi diperlukan',
+            'Aktifkan izin lokasi agar SOS dapat mengirim posisi Anda.',
+            [{ text: 'OK' }],
+          );
+        }
+      });
     }
-  }, [countdown, activating, dispatch, navigation, sendSOS]);
+  }, [countdown, activating, dispatch, sendSOS]);
 
   const cancelCountdown = useCallback(() => {
     if (countdownTimer.current) {
       clearInterval(countdownTimer.current);
+      countdownTimer.current = null;
     }
     dispatch(clearSOSCountdown());
     setActivating(false);
-    Animated.timing(scaleAnim, {
-      toValue: 1,
-      duration: 200,
-      useNativeDriver: true,
-    }).start();
-  }, [dispatch, scaleAnim]);
+  }, [dispatch]);
 
   const handlePressIn = useCallback(() => {
     if (disabled || isSOSActive || activating) return;
+    justTriggeredRef.current = false;
+    setHolding(true);
+    Vibration.vibrate(60);
 
-    Vibration.vibrate(100);
-
-    // Animate hold progress
     Animated.timing(holdProgress, {
       toValue: 1,
       duration: SOS_HOLD_DURATION,
       useNativeDriver: false,
     }).start();
 
-    // Scale up slightly
-    Animated.timing(scaleAnim, {
-      toValue: 1.1,
-      duration: 200,
-      useNativeDriver: true,
-    }).start();
-
-    // Start hold timer
     holdTimer.current = setTimeout(() => {
-      // Hold complete - activate SOS countdown
+      setHolding(false);
+      justTriggeredRef.current = true;
       Vibration.vibrate([0, 100, 100, 200]);
       startCountdown();
     }, SOS_HOLD_DURATION);
-  }, [disabled, isSOSActive, holdProgress, scaleAnim, startCountdown]);
+  }, [disabled, isSOSActive, activating, holdProgress, startCountdown]);
 
   const handlePressOut = useCallback(() => {
+    setHolding(false);
+    if (justTriggeredRef.current) {
+      setTimeout(() => {
+        justTriggeredRef.current = false;
+      }, 150);
+    }
     if (holdTimer.current) {
       clearTimeout(holdTimer.current);
       holdTimer.current = null;
     }
-
     if (!isSOSActive) {
       Animated.timing(holdProgress, {
         toValue: 0,
-        duration: 200,
+        duration: 180,
         useNativeDriver: false,
       }).start();
-
-      Animated.timing(scaleAnim, {
-        toValue: 1,
-        duration: 200,
-        useNativeDriver: true,
-      }).start();
     }
-  }, [isSOSActive, holdProgress, scaleAnim]);
+  }, [isSOSActive, holdProgress]);
 
   const handlePress = useCallback(() => {
-    if (isSOSActive || activating) {
-      // Short press while active - cancel countdown
+    if (justTriggeredRef.current) {
+      justTriggeredRef.current = false;
+      return;
+    }
+    if (activating) {
       cancelCountdown();
       return;
     }
+    if (isSOSActive) {
+      navigation.navigate('SOS');
+      return;
+    }
     onPress?.();
-  }, [isSOSActive, activating, onPress, cancelCountdown]);
+  }, [activating, isSOSActive, cancelCountdown, navigation, onPress]);
 
-  // Hold progress width
   const holdWidth = holdProgress.interpolate({
     inputRange: [0, 1],
     outputRange: ['0%', '100%'],
   });
 
-  const containerStyle = useMemo(
-    () => ({
-      transform: [{ scale: scaleAnim }],
-      opacity: disabled ? 0.5 : 1,
-    }),
-    [scaleAnim, disabled],
-  );
-
-  return (
-    <Animated.View style={[styles.container, containerStyle]}>
-      {active && countdown > 0 && (
-        <View style={styles.countdownContainer}>
-          <Text style={styles.countdownText}>SOS dalam {countdown} detik</Text>
-          <View style={styles.countdownBar}>
+  if (variant === 'pad') {
+    return (
+      <View style={[styles.padWrap, style]}>
+        <View style={styles.padCircleOuter}>
+          {active || holding ? (
             <Animated.View
               style={[
-                styles.countdownProgress,
-                { width: `${(countdown / COUNTDOWN_SECONDS) * 100}%` },
+                styles.padRing,
+                {
+                  backgroundColor: colors.sosRing,
+                  transform: [{ scale: active ? pulseAnim : 1.06 }],
+                },
               ]}
             />
-          </View>
+          ) : null}
+          <TouchableOpacity
+            onPress={handlePress}
+            onPressIn={handlePressIn}
+            onPressOut={handlePressOut}
+            activeOpacity={0.88}
+            disabled={disabled}
+            style={[
+              styles.padButton,
+              {
+                backgroundColor: active || holding ? colors.sosActive : colors.sos,
+                borderColor: colors.onDanger,
+              },
+              Shadows.sos,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel={
+              activating
+                ? `Batalkan hitung mundur SOS ${countdown} detik`
+                : isSOSActive
+                  ? 'SOS sedang aktif'
+                  : 'Tahan 3 detik untuk mengirim sinyal SOS'
+            }
+          >
+            <Icon
+              name={activating ? 'close' : 'alarm-light'}
+              size={34}
+              color={colors.onDanger}
+            />
+            <Text style={[styles.padLabel, { color: colors.onDanger }]}>
+              {activating ? String(countdown) : 'SOS'}
+            </Text>
+            <Text style={[styles.padSub, { color: colors.onDanger }]}>
+              {activating
+                ? 'Ketuk batal'
+                : isSOSActive
+                  ? 'Aktif'
+                  : holding
+                    ? 'Tahan terus...'
+                    : 'Tahan 3 detik'}
+            </Text>
+          </TouchableOpacity>
         </View>
-      )}
 
-      <TouchableOpacity
-        onPress={handlePress}
-        onPressIn={handlePressIn}
-        onPressOut={handlePressOut}
-        activeOpacity={0.8}
-        style={[
-          styles.button,
-          active && styles.buttonActive,
-        ]}
-        accessibilityLabel={active ? 'SOS Aktif' : 'Tahan 3 detik untuk SOS'}
-        accessibilityRole="button"
-        accessibilityState={{ disabled }}
-      >
-        <Animated.View
+        <View
           style={[
-            styles.pulseRing,
-            active && { opacity: pulseAnim, transform: [{ scale: pulseAnim }] },
+            styles.padProgressTrack,
+            { backgroundColor: colors.dangerFaded, borderColor: colors.border },
           ]}
-        />
-        <Icon name="alarm-light" size={26} color={Colors.textInverse} />
-        <Text style={styles.label}>SOS</Text>
-      </TouchableOpacity>
+        >
+          <Animated.View
+            style={[
+              styles.padProgressFill,
+              {
+                backgroundColor: colors.sos,
+                width: activating
+                  ? `${((COUNTDOWN_SECONDS - countdown) / COUNTDOWN_SECONDS) * 100}%`
+                  : holdWidth,
+              },
+            ]}
+          />
+        </View>
+      </View>
+    );
+  }
 
-      {active && (
-        <View style={styles.statusContainer}>
-          <View style={styles.statusDot} />
-          <Text style={styles.statusText}>
-            {countdown > 0
-              ? 'Mengaktifkan...'
-              : 'SOS Terkirim'}
+  return (
+    <View style={[styles.floatingContainer, style]}>
+      {activating && countdown > 0 ? (
+        <View
+          style={[
+            styles.countdownPill,
+            { backgroundColor: colors.sos },
+            Shadows.md,
+          ]}
+        >
+          <Text style={[Typography.caption, { color: colors.onDanger }]}>
+            SOS {countdown}d (ketuk batal)
           </Text>
         </View>
-      )}
+      ) : null}
 
-      {/* Hold progress bar */}
-      {!active && (
-        <View style={styles.progressContainer}>
-          <Animated.View style={[styles.progressBar, { width: holdWidth }]} />
+      <View style={styles.floatingBtnWrap}>
+        {active || holding ? (
+          <Animated.View
+            style={[
+              styles.floatingRing,
+              {
+                backgroundColor: colors.sosRing,
+                transform: [{ scale: active ? pulseAnim : 1.08 }],
+              },
+            ]}
+          />
+        ) : null}
+        <TouchableOpacity
+          onPress={handlePress}
+          onPressIn={handlePressIn}
+          onPressOut={handlePressOut}
+          activeOpacity={0.86}
+          disabled={disabled}
+          style={[
+            styles.floatingButton,
+            {
+              backgroundColor: active || holding ? colors.sosActive : colors.sos,
+              opacity: disabled ? 0.5 : 1,
+            },
+            Shadows.sos,
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel={
+            activating
+              ? `Batalkan SOS dalam ${countdown} detik`
+              : isSOSActive
+                ? 'Buka status SOS aktif'
+                : 'Tahan 3 detik untuk SOS'
+          }
+        >
+          <Icon name="alarm-light" size={20} color={colors.onDanger} />
+          <Text style={[styles.floatingLabel, { color: colors.onDanger }]}>
+            {activating ? String(countdown) : 'SOS'}
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      {holding && !active ? (
+        <View
+          style={[
+            styles.floatingTrack,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <Animated.View
+            style={[
+              styles.floatingFill,
+              { backgroundColor: colors.sos, width: holdWidth },
+            ]}
+          />
         </View>
-      )}
-
-      {!active && (
-        <Text style={styles.hint}>Tahan 3 detik</Text>
-      )}
-    </Animated.View>
+      ) : null}
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
+  floatingContainer: {
     position: 'absolute',
-    bottom: Spacing.sosButtonMargin + 60, // Above tab bar
-    right: Spacing.sosButtonMargin,
+    bottom: Spacing.md,
+    right: Spacing.md,
     alignItems: 'center',
-    zIndex: 9999,
+    zIndex: 40,
   },
-  button: {
-    width: Spacing.sosButtonSize,
-    height: Spacing.sosButtonSize,
-    borderRadius: Spacing.sosButtonSize / 2,
-    backgroundColor: Colors.sos,
+  floatingBtnWrap: {
+    width: 58,
+    height: 58,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  floatingRing: {
+    position: 'absolute',
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+  },
+  floatingButton: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     justifyContent: 'center',
     alignItems: 'center',
-    ...Shadows.sos,
+    gap: 1,
   },
-  buttonActive: {
-    backgroundColor: Colors.sosActive,
-    shadowOpacity: 0.8,
-    shadowRadius: 20,
+  floatingLabel: {
+    ...FontStyle.extraBold,
+    fontSize: 12,
+    lineHeight: 14,
+    letterSpacing: 0.6,
   },
-  pulseRing: {
-    position: 'absolute',
-    width: Spacing.sosButtonSize + 10,
-    height: Spacing.sosButtonSize + 10,
-    borderRadius: (Spacing.sosButtonSize + 10) / 2,
-    backgroundColor: Colors.sos,
-    opacity: 0.3,
-  },
-  label: {
-    color: Colors.textInverse,
-    fontSize: 14,
-    fontWeight: '800',
-    marginTop: -2,
-  },
-  progressContainer: {
-    width: Spacing.sosButtonSize,
-    height: 3,
-    backgroundColor: 'rgba(255,255,255,0.3)',
-    borderRadius: 2,
-    marginTop: 8,
-    overflow: 'hidden',
-  },
-  progressBar: {
-    height: '100%',
-    backgroundColor: Colors.textInverse,
-    borderRadius: 2,
-  },
-  hint: {
-    color: Colors.textSecondary,
-    fontSize: 10,
-    marginTop: 4,
-    textAlign: 'center',
-  },
-  countdownContainer: {
-    position: 'absolute',
-    bottom: Spacing.sosButtonSize + 12,
-    alignItems: 'center',
-    width: 120,
-  },
-  countdownText: {
-    color: Colors.sos,
-    fontWeight: '700',
-    fontSize: 14,
-    marginBottom: 4,
-  },
-  countdownBar: {
-    width: '100%',
+  floatingTrack: {
+    width: 56,
     height: 4,
-    backgroundColor: Colors.dangerFaded,
     borderRadius: 2,
+    borderWidth: 0.5,
+    marginTop: 6,
     overflow: 'hidden',
   },
-  countdownProgress: {
+  floatingFill: {
     height: '100%',
-    backgroundColor: Colors.sos,
-    borderRadius: 2,
   },
-  statusContainer: {
-    flexDirection: 'row',
+  countdownPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: BorderRadius.xs,
+    marginBottom: 8,
+  },
+  padWrap: {
     alignItems: 'center',
-    marginTop: 8,
+    gap: Spacing.md,
   },
-  statusDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: Colors.danger,
-    marginRight: 4,
+  padCircleOuter: {
+    width: 172,
+    height: 172,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  statusText: {
-    color: Colors.danger,
-    fontSize: 11,
-    fontWeight: '600',
+  padRing: {
+    position: 'absolute',
+    width: 172,
+    height: 172,
+    borderRadius: 86,
+  },
+  padButton: {
+    width: 144,
+    height: 144,
+    borderRadius: 72,
+    borderWidth: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  padLabel: {
+    ...FontStyle.extraBold,
+    fontSize: 28,
+    lineHeight: 32,
+    letterSpacing: 1,
+    fontVariant: ['tabular-nums'],
+  },
+  padSub: {
+    ...FontStyle.semiBold,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  padProgressTrack: {
+    width: 200,
+    height: 6,
+    borderRadius: 3,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  padProgressFill: {
+    height: '100%',
   },
 });
 
