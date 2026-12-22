@@ -1,22 +1,40 @@
 import React, { useState, useCallback } from 'react';
 import {
-  View, Text, TouchableOpacity, StyleSheet,
-  KeyboardAvoidingView, Platform, ScrollView,
-  Alert,
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import Icon from 'react-native-vector-icons/Ionicons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useAppDispatch } from '../../shared/store';
 import { registerUser } from '../../shared/store/slices/authSlice';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../config/theme';
-import { validateEmail, validatePassword, validateConfirmPassword, validateFullName } from '../../shared/utils/validators';
+import { useTheme } from '../../config/ThemeContext';
+import { Spacing, Typography } from '../../config/theme';
+import {
+  validateEmail,
+  validatePassword,
+  validateConfirmPassword,
+  validateFullName,
+} from '../../shared/utils/validators';
 import ErrorMessage from '../../shared/components/ErrorMessage';
-import { Input, Button } from '../../shared/components/ui';
+import {
+  BottomSheetModal,
+  Button,
+  Card,
+  Input,
+  ScreenHeader,
+} from '../../shared/components/ui';
 import type { AuthScreenProps } from '../../navigation/types';
 
 type Props = AuthScreenProps<'Register'>;
 
 const RegisterScreen: React.FC<Props> = ({ navigation }) => {
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const dispatch = useAppDispatch();
 
   const [form, setForm] = useState({
@@ -27,94 +45,80 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
   });
   const [agreeTerms, setAgreeTerms] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [error, setError] = useState('');
-
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [legalDoc, setLegalDoc] = useState<'terms' | 'privacy' | null>(null);
 
-  const handleChange = useCallback((field: string, value: string) => {
-    setForm((prev) => ({ ...prev, [field]: value }));
-    if (errors[field]) setErrors((prev) => ({ ...prev, [field]: '' }));
-  }, [errors]);
+  const handleChange = useCallback(
+    (field: string, value: string) => {
+      setForm((prev) => ({ ...prev, [field]: value }));
+      if (errors[field]) setErrors((prev) => ({ ...prev, [field]: '' }));
+    },
+    [errors],
+  );
 
   const validateAll = useCallback((): boolean => {
-    const newErrors: Record<string, string> = {};
-
-    const nameResult = validateFullName(form.fullName);
-    if (!nameResult.isValid) newErrors.fullName = nameResult.message;
-
-    const emailResult = validateEmail(form.email);
-    if (!emailResult.isValid) newErrors.email = emailResult.message;
-
-    const passwordResult = validatePassword(form.password);
-    if (!passwordResult.isValid) newErrors.password = passwordResult.message;
-
-    const confirmResult = validateConfirmPassword(form.password, form.confirmPassword);
-    if (!confirmResult.isValid) newErrors.confirmPassword = confirmResult.message;
-
-    if (!agreeTerms) newErrors.terms = 'Anda harus menyetujui syarat dan ketentuan';
-
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+    const next: Record<string, string> = {};
+    const nameRes = validateFullName(form.fullName);
+    if (!nameRes.isValid) next.fullName = nameRes.message;
+    const emailRes = validateEmail(form.email);
+    if (!emailRes.isValid) next.email = emailRes.message;
+    const passRes = validatePassword(form.password);
+    if (!passRes.isValid) next.password = passRes.message;
+    const confRes = validateConfirmPassword(form.password, form.confirmPassword);
+    if (!confRes.isValid) next.confirmPassword = confRes.message;
+    if (!agreeTerms) next.terms = 'Anda harus menyetujui syarat dan ketentuan.';
+    setErrors(next);
+    return Object.keys(next).length === 0;
   }, [form, agreeTerms]);
 
   const handleRegister = useCallback(async () => {
     if (!validateAll()) return;
-
     setIsLoading(true);
     setError('');
-
     try {
-      await dispatch(registerUser({
-        fullName: form.fullName,
-        email: form.email,
-        password: form.password,
-      })).unwrap();
-
-      // Navigate to email verification screen after successful registration
-      navigation.navigate('VerifyEmail', { email: form.email });
+      await dispatch(
+        registerUser({
+          fullName: form.fullName.trim(),
+          email: form.email.trim(),
+          password: form.password,
+        }),
+      ).unwrap();
+      navigation.navigate('VerifyEmail', { email: form.email.trim() });
     } catch (err: any) {
-      setError(err || 'Pendaftaran gagal');
+      setError(err || 'Pendaftaran gagal. Periksa koneksi Anda lalu coba lagi.');
     } finally {
       setIsLoading(false);
     }
   }, [dispatch, form, validateAll, navigation]);
 
-  const handleGoogleRegister = useCallback(async () => {
-    setIsGoogleLoading(true);
-    try {
-      // Google Sign-In native (react-native-google-signin) belum dikonfigurasi.
-      // Sementara memakai alur placeholder; ganti dengan GoogleSignin.signIn()
-      // lalu kirim idToken ke POST /auth/social-login { provider: 'google', token }.
-      Alert.alert(
-        'Daftar dengan Google',
-        'Fitur Google Sign-In akan segera tersedia. Gunakan email & password untuk saat ini.',
-      );
-    } finally {
-      setIsGoogleLoading(false);
-    }
-  }, []);
-
   return (
-    <SafeAreaView style={styles.container}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.flex}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <ScreenHeader
+        title="Daftar akun"
+        onBack={() => navigation.goBack()}
+      />
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.flex}
+      >
         <ScrollView
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: Math.max(insets.bottom, Spacing.lg) + Spacing.md },
+          ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* Header */}
-          <View style={styles.header}>
-            <Text style={styles.title}>Daftar Akun</Text>
-            <Text style={styles.subtitle}>Bergabung dengan komunitas pendaki Indonesia</Text>
-          </View>
+          <Text style={[Typography.body2, { color: colors.textSecondary }]}>
+            Buat akun Jejak untuk menyimpan kontak darurat, informasi medis, dan
+            catatan check-in pendakian.
+          </Text>
 
-          {/* Form */}
-          <View style={styles.form}>
-            {/* Full Name */}
+          <Card style={styles.formCard}>
             <Input
-              label="Nama Lengkap"
-              icon="person-outline"
+              label="Nama lengkap"
+              icon="account-outline"
               error={errors.fullName || undefined}
               placeholder="Nama lengkap Anda"
               value={form.fullName}
@@ -123,10 +127,9 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
               returnKeyType="next"
             />
 
-            {/* Email */}
             <Input
               label="Email"
-              icon="mail-outline"
+              icon="email-outline"
               error={errors.email || undefined}
               placeholder="nama@email.com"
               value={form.email}
@@ -137,22 +140,20 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
               returnKeyType="next"
             />
 
-            {/* Password */}
             <Input
               label="Password"
-              icon="lock"
+              icon="lock-outline"
               error={errors.password || undefined}
-              placeholder="Min. 8 karakter, huruf besar, angka"
+              placeholder="Minimal 8 karakter, huruf besar dan angka"
               value={form.password}
               onChangeText={(v) => handleChange('password', v)}
               secureTextEntry
               returnKeyType="next"
             />
 
-            {/* Confirm Password */}
             <Input
-              label="Konfirmasi Password"
-              icon="lock"
+              label="Konfirmasi password"
+              icon="lock-outline"
               error={errors.confirmPassword || undefined}
               placeholder="Ketik ulang password"
               value={form.confirmPassword}
@@ -161,106 +162,133 @@ const RegisterScreen: React.FC<Props> = ({ navigation }) => {
               returnKeyType="done"
             />
 
-            {/* Terms */}
-            <TouchableOpacity
-              style={styles.termsRow}
-              onPress={() => {
-                setAgreeTerms(!agreeTerms);
-                if (errors.terms) setErrors((prev) => ({ ...prev, terms: '' }));
-              }}
-            >
-              <View style={[styles.checkboxBox, agreeTerms && styles.checkboxChecked]}>
-                {agreeTerms && <Icon name="checkmark" size={12} color={Colors.textInverse} />}
-              </View>
-              <Text style={styles.termsText}>
-                Saya setuju dengan{' '}
-                <Text style={styles.termsLink}>Syarat & Ketentuan</Text> dan{' '}
-                <Text style={styles.termsLink}>Kebijakan Privasi</Text>
-              </Text>
-            </TouchableOpacity>
-            {errors.terms && <Text style={styles.errorText}>{errors.terms}</Text>}
+            <View style={styles.termsBlock}>
+              <TouchableOpacity
+                style={styles.termsRow}
+                onPress={() => {
+                  setAgreeTerms((v) => !v);
+                  if (errors.terms) setErrors((prev) => ({ ...prev, terms: '' }));
+                }}
+                activeOpacity={0.75}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: agreeTerms }}
+              >
+                <Icon
+                  name={agreeTerms ? 'checkbox-marked' : 'checkbox-blank-outline'}
+                  size={22}
+                  color={agreeTerms ? colors.primary : colors.borderStrong}
+                />
+                <Text style={[Typography.body2, { color: colors.textSecondary, flex: 1 }]}>
+                  Saya menyetujui ketentuan penggunaan Jejak.
+                </Text>
+              </TouchableOpacity>
 
-            {/* Error */}
+              <View style={styles.legalLinks}>
+                <TouchableOpacity
+                  onPress={() => setLegalDoc('terms')}
+                  hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                >
+                  <Text style={[Typography.link, { color: colors.primary, fontSize: 13 }]}>
+                    Baca Syarat & Ketentuan
+                  </Text>
+                </TouchableOpacity>
+                <Text style={[Typography.caption, { color: colors.textTertiary }]}>·</Text>
+                <TouchableOpacity
+                  onPress={() => setLegalDoc('privacy')}
+                  hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                >
+                  <Text style={[Typography.link, { color: colors.primary, fontSize: 13 }]}>
+                    Kebijakan Privasi
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              {errors.terms ? (
+                <Text style={[Typography.caption, { color: colors.dangerText }]}>
+                  {errors.terms}
+                </Text>
+              ) : null}
+            </View>
+
             {error ? <ErrorMessage message={error} variant="card" /> : null}
 
-            {/* Register Button */}
             <Button
-              title="Daftar"
+              title="Buat akun"
               onPress={handleRegister}
               loading={isLoading}
               size="lg"
-              style={styles.submitButton}
+              fullWidth
             />
-          </View>
+          </Card>
 
-          {/* Divider */}
-          <View style={styles.divider}>
-            <View style={styles.dividerLine} />
-            <Text style={styles.dividerText}>atau</Text>
-            <View style={styles.dividerLine} />
-          </View>
-
-          {/* Google register */}
-          <TouchableOpacity
-            style={styles.googleButton}
-            onPress={handleGoogleRegister}
-            disabled={isGoogleLoading}
-            activeOpacity={0.7}
-          >
-            <Icon name="logo-google" size={20} color={Colors.text} />
-            <Text style={styles.googleText}>Daftar dengan Google</Text>
-          </TouchableOpacity>
-
-          {/* Login Link */}
           <View style={styles.footer}>
-            <Text style={styles.footerText}>Sudah punya akun? </Text>
-            <TouchableOpacity onPress={() => navigation.goBack()}>
-              <Text style={styles.footerLink}>Masuk</Text>
+            <Text style={[Typography.body2, { color: colors.textSecondary }]}>
+              Sudah punya akun?{' '}
+            </Text>
+            <TouchableOpacity
+              onPress={() => navigation.goBack()}
+              hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
+            >
+              <Text style={[Typography.subtitle2, { color: colors.primary }]}>
+                Masuk
+              </Text>
             </TouchableOpacity>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+
+      <BottomSheetModal
+        visible={legalDoc !== null}
+        onClose={() => setLegalDoc(null)}
+        title={
+          legalDoc === 'privacy' ? 'Kebijakan Privasi' : 'Syarat & Ketentuan'
+        }
+        subtitle="Ringkasan dokumen (versi lengkap menyusul)"
+      >
+        <Text style={[Typography.body2, { color: colors.text, lineHeight: 22 }]}>
+          {legalDoc === 'privacy'
+            ? 'Data lokasi GPS, kontak darurat, dan informasi medis hanya digunakan untuk pencatatan check-in/out serta fitur SOS saat Anda mengaktifkannya. Informasi sensitif pada permintaan API dienkripsi oleh klien sebelum dikirim.'
+            : 'Jejak membantu pencatatan rencana pendakian, akses informasi gunung, dan koordinasi darurat. Aplikasi ini tidak menggantikan prosedur keselamatan resmi, perizinan taman nasional, atau arahan petugas SAR di lapangan.'}
+        </Text>
+      </BottomSheetModal>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
+  container: { flex: 1 },
   flex: { flex: 1 },
-  scrollContent: { flexGrow: 1, padding: Spacing.screenPadding },
-  header: { marginVertical: Spacing.lg },
-  title: { ...Typography.h2, color: Colors.text },
-  subtitle: { ...Typography.body2, color: Colors.textSecondary, marginTop: Spacing.xs },
-  form: { gap: Spacing.md },
-  submitButton: { marginTop: Spacing.sm },
-  divider: { flexDirection: 'row', alignItems: 'center', marginVertical: Spacing.md },
-  dividerLine: { flex: 1, height: 1, backgroundColor: Colors.border },
-  dividerText: { ...Typography.caption, color: Colors.textTertiary, marginHorizontal: Spacing.md },
-  googleButton: {
+  scrollContent: {
+    flexGrow: 1,
+    padding: Spacing.screenPadding,
+    gap: Spacing.md,
+  },
+  formCard: {
+    gap: Spacing.md,
+    padding: Spacing.lg,
+  },
+  termsBlock: {
+    gap: Spacing.xs,
+  },
+  termsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.surface,
-    borderRadius: BorderRadius.md,
-    height: 52,
     gap: Spacing.sm,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    ...Shadows.sm,
+    minHeight: 36,
   },
-  googleText: { ...Typography.button, color: Colors.text, fontWeight: '600' },
-  termsRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm },
-  checkboxBox: {
-    width: 20, height: 20, borderRadius: 4, borderWidth: 2, borderColor: Colors.border,
-    alignItems: 'center', justifyContent: 'center', marginTop: 2,
+  legalLinks: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingLeft: 30,
+    flexWrap: 'wrap',
   },
-  checkboxChecked: { backgroundColor: Colors.primary, borderColor: Colors.primary },
-  errorText: { ...Typography.caption, color: Colors.danger, marginTop: 2 },
-  termsText: { flex: 1, ...Typography.body2, color: Colors.textSecondary, lineHeight: 20 },
-  termsLink: { color: Colors.primary, fontWeight: '600' },
-  footer: { flexDirection: 'row', justifyContent: 'center', marginTop: Spacing.xl, marginBottom: Spacing.lg },
-  footerText: { ...Typography.body2, color: Colors.textSecondary },
-  footerLink: { ...Typography.body2, color: Colors.primary, fontWeight: '700' },
+  footer: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: Spacing.sm,
+  },
 });
 
 export default RegisterScreen;

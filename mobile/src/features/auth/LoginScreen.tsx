@@ -8,23 +8,26 @@ import {
   Platform,
   ScrollView,
   Alert,
+  StatusBar,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import Icon from 'react-native-vector-icons/Ionicons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useIsFocused } from '@react-navigation/native';
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useAppDispatch, useAppSelector } from '../../shared/store';
-import { loginUser, socialLogin } from '../../shared/store/slices/authSlice';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../config/theme';
+import { loginUser } from '../../shared/store/slices/authSlice';
+import { useTheme } from '../../config/ThemeContext';
+import { BorderRadius, Spacing, Typography } from '../../config/theme';
 import { validateEmail, validatePassword } from '../../shared/utils/validators';
 import ErrorMessage from '../../shared/components/ErrorMessage';
-import { Input, Button, Logo } from '../../shared/components/ui';
+import { Button, Card, Input, Logo, TopoPattern } from '../../shared/components/ui';
 import type { AuthScreenProps } from '../../navigation/types';
 
 type Props = AuthScreenProps<'Login'>;
 
-/**
- * Login — hanya 2 opsi: Email/Password atau Google.
- */
 const LoginScreen: React.FC<Props> = ({ navigation }) => {
+  const { colors } = useTheme();
+  const isFocused = useIsFocused();
+  const insets = useSafeAreaInsets();
   const dispatch = useAppDispatch();
   const { isLoading, error } = useAppSelector((s) => s.auth);
 
@@ -32,17 +35,22 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
   const [password, setPassword] = useState('');
   const [emailError, setEmailError] = useState('');
   const [passwordError, setPasswordError] = useState('');
-  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
 
-  const handleEmailChange = useCallback((text: string) => {
-    setEmail(text);
-    if (emailError) setEmailError('');
-  }, [emailError]);
+  const handleEmailChange = useCallback(
+    (text: string) => {
+      setEmail(text);
+      if (emailError) setEmailError('');
+    },
+    [emailError],
+  );
 
-  const handlePasswordChange = useCallback((text: string) => {
-    setPassword(text);
-    if (passwordError) setPasswordError('');
-  }, [passwordError]);
+  const handlePasswordChange = useCallback(
+    (text: string) => {
+      setPassword(text);
+      if (passwordError) setPasswordError('');
+    },
+    [passwordError],
+  );
 
   const validate = useCallback((): boolean => {
     const emailResult = validateEmail(email);
@@ -54,161 +62,185 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
 
   const handleLogin = useCallback(async () => {
     if (!validate()) return;
-
     try {
       await dispatch(loginUser({ email, password })).unwrap();
     } catch (err: any) {
-      Alert.alert('Login Gagal', err || 'Terjadi kesalahan saat login');
+      Alert.alert('Login gagal', err || 'Terjadi kesalahan saat masuk.');
     }
   }, [dispatch, email, password, validate]);
 
-  const handleGoogleLogin = useCallback(async () => {
-    setIsGoogleLoading(true);
-    try {
-      // Google Sign-In native (react-native-google-signin) belum dikonfigurasi.
-      // Sementara memakai alur placeholder; ganti dengan GoogleSignin.signIn()
-      // lalu kirim idToken ke POST /auth/social-login { provider: 'google', token }.
-      Alert.alert(
-        'Masuk dengan Google',
-        'Fitur Google Sign-In akan segera tersedia. Gunakan email & password untuk saat ini.',
-      );
-    } finally {
-      setIsGoogleLoading(false);
-    }
-  }, []);
-
   const isFormValid = useMemo(
-    () => email.length > 0 && password.length > 0,
+    () => email.trim().length > 0 && password.length > 0,
     [email, password],
   );
 
   return (
-    <SafeAreaView style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      {isFocused ? (
+        <StatusBar barStyle="light-content" backgroundColor={colors.heroBg} />
+      ) : null}
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.flex}
       >
         <ScrollView
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: Math.max(insets.bottom, Spacing.lg) + Spacing.md },
+          ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* Header */}
-          <View style={styles.header}>
-            <Logo size={56} />
-            <Text style={styles.subtitle}>Masuk ke akun Anda</Text>
-          </View>
-
-          {/* Email login */}
-          <View style={styles.form}>
-            <Input
-              testID="login-email"
-              label="Email"
-              icon="mail-outline"
-              error={emailError || undefined}
-              placeholder="nama@email.com"
-              value={email}
-              onChangeText={handleEmailChange}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoCorrect={false}
-              returnKeyType="next"
-            />
-
-            <Input
-              testID="login-password"
-              label="Password"
-              icon="lock"
-              error={passwordError || undefined}
-              placeholder="Password"
-              value={password}
-              onChangeText={handlePasswordChange}
-              secureTextEntry
-              returnKeyType="done"
-            />
-
-            <TouchableOpacity
-              style={styles.forgotWrap}
-              onPress={() => navigation.navigate('ForgotPassword', { email })}
-            >
-              <Text style={styles.forgotText}>Lupa password?</Text>
-            </TouchableOpacity>
-
-            {error ? <ErrorMessage message={error} variant="card" /> : null}
-
-            <Button
-              testID="login-submit"
-              title="Masuk"
-              onPress={handleLogin}
-              loading={isLoading}
-              disabled={!isFormValid}
-              size="lg"
-              style={styles.submitButton}
-            />
-          </View>
-
-          {/* Divider */}
-          <View style={styles.divider}>
-            <View style={styles.dividerLine} />
-            <Text style={styles.dividerText}>atau</Text>
-            <View style={styles.dividerLine} />
-          </View>
-
-          {/* Google login */}
-          <TouchableOpacity
-            style={styles.googleButton}
-            onPress={handleGoogleLogin}
-            disabled={isGoogleLoading}
-            activeOpacity={0.7}
+          {/* Topographic Brand Header */}
+          <View
+            style={[
+              styles.hero,
+              {
+                backgroundColor: colors.heroBg,
+                paddingTop: insets.top + Spacing.xl,
+              },
+            ]}
           >
-            <Icon name="logo-google" size={20} color={Colors.text} />
-            <Text style={styles.googleText}>Masuk dengan Google</Text>
-          </TouchableOpacity>
+            <TopoPattern stroke={colors.heroMuted} opacity={0.18} />
+            <Logo variant="white" size={50} showWordmark={false} />
+            <Text style={[Typography.h1, { color: colors.heroText, marginTop: Spacing.md }]}>
+              Jejak
+            </Text>
+            <Text style={[Typography.body2, { color: colors.heroMuted, marginTop: 4 }]}>
+              Masuk ke akun Anda
+            </Text>
+          </View>
 
-          {/* Register link */}
-          <View style={styles.footer}>
-            <Text style={styles.footerText}>Belum punya akun? </Text>
-            <TouchableOpacity onPress={() => navigation.navigate('Register')}>
-              <Text style={styles.footerLink}>Daftar sekarang</Text>
-            </TouchableOpacity>
+          <View style={styles.body}>
+            <Card style={styles.formCard}>
+              <Input
+                testID="login-email"
+                label="Email"
+                icon="email-outline"
+                error={emailError || undefined}
+                placeholder="nama@email.com"
+                value={email}
+                onChangeText={handleEmailChange}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                returnKeyType="next"
+              />
+
+              <Input
+                testID="login-password"
+                label="Password"
+                icon="lock-outline"
+                error={passwordError || undefined}
+                placeholder="Masukkan password"
+                value={password}
+                onChangeText={handlePasswordChange}
+                secureTextEntry
+                returnKeyType="done"
+                onSubmitEditing={handleLogin}
+              />
+
+              <TouchableOpacity
+                style={styles.forgotWrap}
+                onPress={() => navigation.navigate('ForgotPassword', { email })}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 4 }}
+                accessibilityRole="button"
+              >
+                <Text style={[Typography.buttonSmall, { color: colors.primary }]}>
+                  Lupa password?
+                </Text>
+              </TouchableOpacity>
+
+              {error ? <ErrorMessage message={error} variant="card" /> : null}
+
+              <Button
+                testID="login-submit"
+                title="Masuk"
+                onPress={handleLogin}
+                loading={isLoading}
+                disabled={!isFormValid}
+                size="lg"
+                fullWidth
+              />
+            </Card>
+
+            {/* TODO: Wire @react-native-google-signin and POST /auth/social-login */}
+            <View
+              style={[
+                styles.googleDisabled,
+                {
+                  backgroundColor: colors.muted,
+                  borderColor: colors.border,
+                },
+              ]}
+              accessibilityLabel="Masuk dengan Google, segera hadir"
+            >
+              <Icon name="google" size={19} color={colors.textTertiary} />
+              <Text style={[Typography.body2, { color: colors.textTertiary }]}>
+                Masuk dengan Google (Segera hadir)
+              </Text>
+            </View>
+
+            <View style={styles.footer}>
+              <Text style={[Typography.body2, { color: colors.textSecondary }]}>
+                Belum punya akun?{' '}
+              </Text>
+              <TouchableOpacity
+                onPress={() => navigation.navigate('Register')}
+                hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
+                accessibilityRole="button"
+              >
+                <Text style={[Typography.subtitle2, { color: colors.primary }]}>
+                  Daftar sekarang
+                </Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
+  container: { flex: 1 },
   flex: { flex: 1 },
-  scrollContent: { flexGrow: 1, padding: Spacing.screenPadding },
-  header: { alignItems: 'center', marginTop: Spacing.xl, marginBottom: Spacing.xxl },
-  logo: { fontSize: 56, marginBottom: Spacing.md },
-  title: { ...Typography.h1, color: Colors.primary, fontWeight: '800' },
-  subtitle: { ...Typography.body2, color: Colors.textSecondary, marginTop: Spacing.xs },
-  form: { gap: Spacing.md },
-  submitButton: { marginTop: Spacing.sm },
-  forgotWrap: { alignItems: 'flex-end', marginTop: -Spacing.xs },
-  forgotText: { ...Typography.body2, color: Colors.primary, fontWeight: '600' },
-  divider: { flexDirection: 'row', alignItems: 'center', marginVertical: Spacing.lg },
-  dividerLine: { flex: 1, height: 1, backgroundColor: Colors.border },
-  dividerText: { ...Typography.caption, color: Colors.textTertiary, marginHorizontal: Spacing.md },
-  googleButton: {
+  scrollContent: { flexGrow: 1 },
+  hero: {
+    paddingHorizontal: Spacing.screenPadding + 4,
+    paddingBottom: Spacing.xl + 8,
+    overflow: 'hidden',
+  },
+  body: {
+    paddingHorizontal: Spacing.screenPadding,
+    marginTop: -Spacing.md,
+    gap: Spacing.md,
+  },
+  formCard: {
+    gap: Spacing.md,
+    padding: Spacing.lg,
+  },
+  forgotWrap: {
+    alignSelf: 'flex-end',
+    marginTop: -Spacing.xs,
+    paddingVertical: 2,
+  },
+  googleDisabled: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.surface,
-    borderRadius: BorderRadius.md,
-    height: 52,
     gap: Spacing.sm,
+    minHeight: 48,
+    borderRadius: BorderRadius.sm,
     borderWidth: 1,
-    borderColor: Colors.border,
-    ...Shadows.sm,
+    paddingHorizontal: Spacing.md,
   },
-  googleText: { ...Typography.button, color: Colors.text, fontWeight: '600' },
-  footer: { flexDirection: 'row', justifyContent: 'center', marginTop: Spacing.xl, marginBottom: Spacing.lg },
-  footerText: { ...Typography.body2, color: Colors.textSecondary },
-  footerLink: { ...Typography.body2, color: Colors.primary, fontWeight: '700' },
+  footer: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: Spacing.md,
+  },
 });
 
 export default LoginScreen;

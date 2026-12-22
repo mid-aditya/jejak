@@ -1,30 +1,32 @@
 import React, { useState, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView, Alert } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import Icon from 'react-native-vector-icons/Ionicons';
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { apiClient } from '../../shared/services/api-client';
-import { Colors, Typography, Spacing, BorderRadius } from '../../config/theme';
-import { Button } from '../../shared/components/ui';
+import { useTheme } from '../../config/ThemeContext';
+import { BorderRadius, Spacing, Typography } from '../../config/theme';
+import { Button, Card, ScreenHeader } from '../../shared/components/ui';
 import type { AuthScreenProps } from '../../navigation/types';
 
 type Props = AuthScreenProps<'VerifyEmail'>;
 
 const VerifyEmailScreen: React.FC<Props> = ({ navigation, route }) => {
-  const { email } = route.params ?? {};
+  const { colors } = useTheme();
+  const email = route.params?.email ?? '';
   const [isResending, setIsResending] = useState(false);
   const [resent, setResent] = useState(false);
 
   const handleResend = useCallback(async () => {
     if (!email) return;
-
     setIsResending(true);
     try {
       await apiClient.post('/auth/resend-confirmation', { email });
       setResent(true);
     } catch (err: any) {
       Alert.alert(
-        'Gagal',
-        err?.response?.data?.message || err?.message || 'Tidak dapat mengirim ulang email',
+        'Gagal mengirim ulang',
+        err?.response?.data?.message ||
+          err?.message ||
+          'Tidak dapat mengirim ulang email verifikasi.',
       );
     } finally {
       setIsResending(false);
@@ -32,129 +34,134 @@ const VerifyEmailScreen: React.FC<Props> = ({ navigation, route }) => {
   }, [email]);
 
   return (
-    <SafeAreaView style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <ScreenHeader
+        title="Verifikasi email"
+        onBack={() => navigation.goBack()}
+      />
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.iconWrap}>
-          <Icon name="mail-unread-outline" size={48} color={Colors.primary} />
-        </View>
-        <Text style={styles.title}>Verifikasi Email</Text>
-        <Text style={styles.subtitle}>
-          Kami telah mengirim link verifikasi ke{' '}
-          <Text style={styles.email}>{email || 'email Anda'}</Text>.
-          {'\n'}Klik link tersebut untuk mengaktifkan akun.
-        </Text>
-
-        <View style={styles.noteCard}>
-          <Icon name="information-circle-outline" size={18} color={Colors.info} />
-          <Text style={styles.noteText}>
-            Tidak menemukan email? Periksa folder spam. Link berlaku selama 24 jam.
+        <Card style={styles.card}>
+          <View
+            style={[styles.iconBox, { backgroundColor: colors.primaryFaded }]}
+          >
+            <Icon name="email-check-outline" size={30} color={colors.primary} />
+          </View>
+          <Text style={[Typography.h3, { color: colors.text, textAlign: 'center' }]}>
+            Periksa kotak masuk Anda
           </Text>
-        </View>
+          <Text
+            style={[
+              Typography.body2,
+              { color: colors.textSecondary, textAlign: 'center', marginTop: 6 },
+            ]}
+          >
+            Kami mengirim tautan verifikasi ke{' '}
+            <Text style={[Typography.subtitle2, { color: colors.primary }]}>
+              {email || 'email Anda'}
+            </Text>
+            . Buka tautan tersebut untuk mengaktifkan akun.
+          </Text>
 
-        {resent && (
-          <View style={styles.successCard}>
-            <Icon name="checkmark-circle" size={18} color={Colors.success} />
-            <Text style={styles.successText}>
-              Email verifikasi telah dikirim ulang!
+          <View
+            style={[
+              styles.noteBox,
+              { backgroundColor: colors.infoFaded, borderColor: colors.info },
+            ]}
+          >
+            <Icon name="information-outline" size={18} color={colors.infoText} />
+            <Text style={[Typography.caption, { color: colors.infoText, flex: 1 }]}>
+              Belum menerima email? Periksa folder spam. Tautan berlaku 24 jam.
             </Text>
           </View>
-        )}
 
-        <View style={styles.actions}>
-          <Button
-            title={resent ? 'Kirim Ulang Lagi' : 'Kirim Ulang Email'}
-            variant="outline"
-            onPress={handleResend}
-            loading={isResending}
-            disabled={isResending}
-            style={styles.actionBtn}
-          />
-          <Button
-            title="Masuk"
-            size="lg"
-            onPress={() => navigation.navigate('Login')}
-            style={styles.actionBtn}
-          />
-          <Button
-            title="Daftar Ulang"
-            variant="ghost"
-            onPress={() => navigation.navigate('Register')}
-          />
-        </View>
+          {resent ? (
+            <View
+              style={[
+                styles.noteBox,
+                {
+                  backgroundColor: colors.successFaded,
+                  borderColor: colors.success,
+                  marginTop: Spacing.sm,
+                },
+              ]}
+            >
+              <Icon
+                name="check-circle-outline"
+                size={18}
+                color={colors.successText}
+              />
+              <Text
+                style={[Typography.caption, { color: colors.successText, flex: 1 }]}
+              >
+                Email verifikasi telah dikirim ulang.
+              </Text>
+            </View>
+          ) : null}
+
+          <View style={styles.actions}>
+            <Button
+              title={resent ? 'Kirim ulang lagi' : 'Kirim ulang email'}
+              variant="outline"
+              onPress={handleResend}
+              loading={isResending}
+              disabled={!email || isResending}
+              fullWidth
+            />
+            <Button
+              title="Masuk ke akun"
+              size="lg"
+              onPress={() => navigation.navigate('Login')}
+              fullWidth
+            />
+            <Button
+              title="Gunakan email lain"
+              variant="ghost"
+              onPress={() => navigation.navigate('Register')}
+            />
+          </View>
+        </Card>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
+  container: { flex: 1 },
   content: {
     flexGrow: 1,
     padding: Spacing.screenPadding,
     justifyContent: 'center',
   },
-  iconWrap: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    backgroundColor: Colors.primaryFaded,
+  card: {
+    padding: Spacing.lg,
+    alignItems: 'center',
+  },
+  iconBox: {
+    width: 60,
+    height: 60,
+    borderRadius: BorderRadius.md,
     alignItems: 'center',
     justifyContent: 'center',
-    alignSelf: 'center',
-    marginBottom: Spacing.lg,
+    marginBottom: Spacing.md,
   },
-  title: {
-    ...Typography.h2,
-    color: Colors.text,
-    fontWeight: '800',
-    textAlign: 'center',
-  },
-  subtitle: {
-    ...Typography.body1,
-    color: Colors.textSecondary,
-    textAlign: 'center',
-    marginTop: Spacing.sm,
-    lineHeight: 24,
-  },
-  email: { color: Colors.primary, fontWeight: '700' },
-  noteCard: {
+  noteBox: {
     flexDirection: 'row',
-    gap: Spacing.sm,
-    backgroundColor: Colors.infoFaded,
-    borderRadius: BorderRadius.md,
-    padding: Spacing.md,
-    marginTop: Spacing.lg,
     alignItems: 'flex-start',
-  },
-  noteText: {
-    flex: 1,
-    ...Typography.body2,
-    color: Colors.text,
-    lineHeight: 20,
-  },
-  successCard: {
-    flexDirection: 'row',
     gap: Spacing.sm,
-    backgroundColor: Colors.successFaded,
-    borderRadius: BorderRadius.md,
-    padding: Spacing.md,
-    marginTop: Spacing.md,
-    alignItems: 'center',
-  },
-  successText: {
-    flex: 1,
-    ...Typography.body2,
-    color: Colors.success,
-    fontWeight: '600',
+    padding: Spacing.ms,
+    borderRadius: BorderRadius.sm,
+    borderWidth: 1,
+    width: '100%',
+    marginTop: Spacing.lg,
   },
   actions: {
-    marginTop: Spacing.xl,
+    width: '100%',
     gap: Spacing.sm,
+    marginTop: Spacing.lg,
   },
-  actionBtn: { marginBottom: 0 },
 });
 
 export default VerifyEmailScreen;

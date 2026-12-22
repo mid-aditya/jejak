@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -8,398 +8,152 @@ import {
   FlatList,
   Image,
   RefreshControl,
+  ActivityIndicator,
+  Alert,
+  Share,
+  useWindowDimensions,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
-import Ionicons from 'react-native-vector-icons/Ionicons';
-import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../config/theme';
-import { Card, SearchBar, Chip, Button, Badge } from '../../shared/components/ui';
+import { apiClient } from '../../shared/services/api-client';
 import { useAppSelector } from '../../shared/store';
-import type { RootState } from '../../shared/store';
+import { useTheme } from '../../config/ThemeContext';
+import { BorderRadius, FontStyle, Spacing, Typography } from '../../config/theme';
+import {
+  Badge,
+  BadgeVariant,
+  BottomSheetModal,
+  Button,
+  Card,
+  Chip,
+  EmptyState,
+  Input,
+  SearchBar,
+} from '../../shared/components/ui';
+import ErrorMessage from '../../shared/components/ErrorMessage';
+import { formatCurrency } from '../../shared/utils/formatters';
+import type { MainTabScreenProps } from '../../navigation/types';
+
+type Props = MainTabScreenProps<'Marketplace'>;
+
+type Condition = 'new' | 'like_new' | 'good' | 'fair';
+type SortMode = 'newest' | 'price_asc' | 'price_desc';
 
 interface Listing {
   id: string;
   title: string;
   price: number;
-  originalPrice?: number;
-  condition: 'new' | 'like_new' | 'good' | 'fair';
-  location: string;
+  condition: Condition;
   category: string;
-  images: string[];
-  seller: {
-    id: string;
-    name: string;
-    avatar?: string;
-    rating: number;
-    verified: boolean;
-    responseRate?: number;
-  };
-  rating: number;
-  reviewCount: number;
-  isFavorite: boolean;
-  createdAt: string;
+  location: string;
   description?: string;
-  tags?: string[];
+  imageUri?: string;
+  sellerName?: string;
+  createdAt: string;
+  localOnly?: boolean;
 }
 
-interface Category {
-  id: string;
-  label: string;
-  icon: string;
-  color: string;
-  bg: string;
-}
-
-const CATEGORIES: Category[] = [
-  { id: 'all', label: 'Semua', icon: 'apps', color: Colors.primary, bg: Colors.primaryFaded },
-  { id: 'gear', label: 'Peralatan', icon: 'tent', color: Colors.primary, bg: Colors.primaryFaded },
-  { id: 'backpack', label: 'Tas & Carrier', icon: 'backpack', color: Colors.info, bg: Colors.infoFaded },
-  { id: 'footwear', label: 'Sepatu', icon: 'shoe-print', color: Colors.warning, bg: Colors.warningFaded },
-  { id: 'apparel', label: 'Pakaian', icon: 'tshirt-crew', color: Colors.accent, bg: Colors.accentFaded },
-  { id: 'electronics', label: 'Elektronik', icon: 'flashlight', color: Colors.danger, bg: Colors.dangerFaded },
-  { id: 'food', label: 'Makanan', icon: 'silverware-fork-knife', color: Colors.success, bg: Colors.successFaded },
-  { id: 'other', label: 'Lainnya', icon: 'package-variant', color: Colors.textSecondary, bg: Colors.muted },
+const CATEGORIES = [
+  { id: 'all', label: 'Semua', icon: 'apps' },
+  { id: 'gear', label: 'Tenda & Tidur', icon: 'tent' },
+  { id: 'backpack', label: 'Carrier', icon: 'bag-personal-outline' },
+  { id: 'footwear', label: 'Sepatu', icon: 'shoe-sneaker' },
+  { id: 'apparel', label: 'Pakaian', icon: 'tshirt-crew-outline' },
+  { id: 'electronics', label: 'Penerangan', icon: 'flashlight' },
+  { id: 'cooking', label: 'Masak', icon: 'silverware-fork-knife' },
+  { id: 'other', label: 'Lainnya', icon: 'package-variant-closed' },
 ];
 
-const CONDITION_CONFIG = {
-  new: { label: 'Baru', color: Colors.success, bg: Colors.successFaded, icon: 'tag' },
-  like_new: { label: 'Seperti Baru', color: Colors.info, bg: Colors.infoFaded, icon: 'star' },
-  good: { label: 'Bagus', color: Colors.warning, bg: Colors.warningFaded, icon: 'thumb-up' },
-  fair: { label: 'Bekas', color: Colors.textSecondary, bg: Colors.muted, icon: 'recycle' },
+const CONDITION_META: Record<Condition, { label: string; variant: BadgeVariant }> = {
+  new: { label: 'Baru', variant: 'success' },
+  like_new: { label: 'Seperti baru', variant: 'info' },
+  good: { label: 'Baik', variant: 'primary' },
+  fair: { label: 'Layak pakai', variant: 'secondary' },
 };
 
-const MOCK_LISTINGS: Listing[] = [
-  {
-    id: '1',
-    title: 'Tenda Eiger Spider 2 Person',
-    price: 450000,
-    originalPrice: 650000,
-    condition: 'good',
-    location: 'Jakarta Selatan',
-    category: 'gear',
-    images: ['https://images.unsplash.com/photo-1504280390367-361c6d9f38f4?w=400'],
-    seller: { id: 's1', name: 'Outdoor Shop ID', avatar: '', rating: 4.9, verified: true, responseRate: 98 },
-    rating: 4.8,
-    reviewCount: 124,
-    isFavorite: false,
-    createdAt: '2024-01-15',
-    description: 'Tenda 2 orang ringan, cocok untuk gunung 2000-3000mdpl. Sudah 3x pakai, kondisi masih bagus, tidak bocor.',
-    tags: ['2 orang', '3 musrim', 'ringan'],
-  },
-  {
-    id: '2',
-    title: 'Carrier Deuter Aircontact 65+10L',
-    price: 850000,
-    condition: 'like_new',
-    location: 'Bandung',
-    category: 'backpack',
-    images: ['https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=400'],
-    seller: { id: 's2', name: 'Adi Prasetyo', avatar: '', rating: 4.8, verified: true, responseRate: 95 },
-    rating: 4.9,
-    reviewCount: 89,
-    isFavorite: true,
-    createdAt: '2024-01-12',
-    description: 'Carrier 65L + 10L extension. Sistem back VariQuick, sangat nyaman untuk trip panjang. Hanya dipakai 2x.',
-    tags: ['65L', 'VariQuick', 'rain cover'],
-  },
-  {
-    id: '3',
-    title: 'Sepatu Pendakian Salomon X Ultra 4 GTX',
-    price: 1200000,
-    originalPrice: 1800000,
-    condition: 'good',
-    location: 'Surabaya',
-    category: 'footwear',
-    images: ['https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=400'],
-    seller: { id: 's3', name: 'Rina Wijaya', avatar: '', rating: 4.7, verified: false, responseRate: 87 },
-    rating: 4.7,
-    reviewCount: 56,
-    isFavorite: false,
-    createdAt: '2024-01-10',
-    description: 'UK 42 (26.5cm). GORE-TEX, Contagrip outsole. Sudah 5x gunung, sole masih bagus. Ukuran agak kecil.',
-    tags: ['GTX', 'UK 42', 'Contagrip'],
-  },
-  {
-    id: '4',
-    title: 'Sleeping Bag Comfort -10°C',
-    price: 350000,
-    condition: 'fair',
-    location: 'Yogyakarta',
-    category: 'gear',
-    images: ['https://images.unsplash.com/photo-1523987355523-c7b5b0dd90a7?w=400'],
-    seller: { id: 's4', name: 'Mountain Gear', avatar: '', rating: 4.6, verified: true, responseRate: 92 },
-    rating: 4.6,
-    reviewCount: 203,
-    isFavorite: false,
-    createdAt: '2024-01-08',
-    description: 'Synthetic fill, comfort -10°C, limit -18°C. Berat 1.8kg. Sudah lumayan lama tapi masih berfungsi.',
-    tags: ['-10°C', 'synthetic', '1.8kg'],
-  },
-  {
-    id: '5',
-    title: 'Jaket Gunung The North Face Apex Flex GTX',
-    price: 950000,
-    originalPrice: 1500000,
-    condition: 'good',
-    location: 'Jakarta Pusat',
-    category: 'apparel',
-    images: ['https://images.unsplash.com/photo-1544923246-77307dd654cb?w=400'],
-    seller: { id: 's5', name: 'Budi Santoso', avatar: '', rating: 4.5, verified: true, responseRate: 90 },
-    rating: 4.5,
-    reviewCount: 78,
-    isFavorite: false,
-    createdAt: '2024-01-05',
-    description: 'Size L. GORE-TEX Paclite, stretch, breathable. Cocok gunung 3000mdpl+. Ada noda kecil di lengan kanan.',
-    tags: ['GTX', 'Size L', 'Paclite'],
-  },
-  {
-    id: '6',
-    title: 'Headlamp Petzl Swift RL 900 Lumen',
-    price: 650000,
-    condition: 'new',
-    location: 'Bandung',
-    category: 'electronics',
-    images: ['https://images.unsplash.com/photo-1526409255841-99594a0f0944?w=400'],
-    seller: { id: 's6', name: 'Outdoor Shop ID', avatar: '', rating: 4.9, verified: true, responseRate: 98 },
-    rating: 4.9,
-    reviewCount: 45,
-    isFavorite: false,
-    createdAt: '2024-01-03',
-    description: 'Baru, masih seal. Reactive lighting, 900 lumen, USB rechargeable. Garansi resmi 2 tahun.',
-    tags: ['900 lm', 'USB-C', 'reactive'],
-  },
-  {
-    id: '7',
-    title: 'Kompor Portable Jetboil Flash',
-    price: 780000,
-    condition: 'like_new',
-    location: 'Malang',
-    category: 'gear',
-    images: ['https://images.unsplash.com/photo-1584464491033-06628f3a6b7b?w=400'],
-    seller: { id: 's7', name: 'Hiker Store', avatar: '', rating: 4.8, verified: true, responseRate: 94 },
-    rating: 4.8,
-    reviewCount: 67,
-    isFavorite: false,
-    createdAt: '2024-01-01',
-    description: 'Boil 1L air dalam 100 detik. Termasuk canister stand. Dipakai 1x trip Rinjani.',
-    tags: ['100 detik', 'FluxRing', '1L'],
-  },
-  {
-    id: '8',
-    title: 'Trekking Poles Black Diamond Trail Pro',
-    price: 550000,
-    condition: 'good',
-    location: 'Semarang',
-    category: 'gear',
-    images: ['https://images.unsplash.com/photo-1578662996442-48f60103fc96?w=400'],
-    seller: { id: 's8', name: 'Trail Runner', avatar: '', rating: 4.6, verified: false, responseRate: 85 },
-    rating: 4.6,
-    reviewCount: 34,
-    isFavorite: true,
-    createdAt: '2023-12-28',
-    description: 'FlickLock Pro, foam grip, carbide tip. Panjang 62-140cm. Tip sudah agak aus tapi masih kuat.',
-    tags: ['FlickLock', 'foam grip', 'carbide'],
-  },
-];
-
-const CategoryChip: React.FC<{
-  category: Category;
-  active: boolean;
-  onPress: () => void;
-}> = ({ category, active, onPress }) => (
-  <TouchableOpacity
-    style={[
-      styles.categoryChip,
-      active && [styles.categoryChipActive, { backgroundColor: category.bg, borderColor: category.color }],
-    ]}
-    onPress={onPress}
-    activeOpacity={0.8}
-  >
-    <View style={styles.categoryChipContent}>
-      <Icon name={category.icon} size={16} color={active ? category.color : Colors.textTertiary} />
-      <Text
-        style={[
-          styles.categoryChipText,
-          active && { color: category.color, fontWeight: '700' },
-        ]}
-      >
-        {category.label}
-      </Text>
-    </View>
-  </TouchableOpacity>
-);
-
-const ConditionBadge: React.FC<{ condition: keyof typeof CONDITION_CONFIG }> = ({ condition }) => {
-  const config = CONDITION_CONFIG[condition];
-  return (
-    <View style={[styles.conditionBadge, { backgroundColor: config.bg }]}>
-      <Icon name={config.icon} size={10} color={config.color} style={styles.badgeIcon} />
-      <Text style={[styles.badgeText, { color: config.color }]}>{config.label}</Text>
-    </View>
-  );
+const normalizeCondition = (val: any): Condition => {
+  if (val === 'new' || val === 'like_new' || val === 'good' || val === 'fair') {
+    return val;
+  }
+  return 'good';
 };
 
-const ListingCard: React.FC<{
-  listing: Listing;
-  onPress: () => void;
-  onFavorite: (id: string) => void;
-  onSellerPress: (sellerId: string) => void;
-}> = ({ listing, onPress, onFavorite, onSellerPress }) => {
-  const conditionConfig = CONDITION_CONFIG[listing.condition];
-  const discount = listing.originalPrice
-    ? Math.round(((listing.originalPrice - listing.price) / listing.originalPrice) * 100)
-    : 0;
+const normalizeListing = (raw: any, idx: number): Listing => ({
+  id: String(raw?.id ?? `item-${idx}`),
+  title: String(raw?.title ?? 'Tanpa nama'),
+  price: Number(raw?.price ?? 0) || 0,
+  condition: normalizeCondition(raw?.condition),
+  category: String(raw?.categoryId ?? raw?.category?.slug ?? raw?.category ?? 'other'),
+  location: String(raw?.location ?? 'Indonesia'),
+  description: raw?.description ? String(raw.description) : undefined,
+  imageUri:
+    Array.isArray(raw?.images) && typeof raw.images[0] === 'string' && raw.images[0]
+      ? raw.images[0]
+      : undefined,
+  sellerName: raw?.seller?.fullName ?? raw?.sellerName ?? undefined,
+  createdAt: String(raw?.createdAt ?? new Date().toISOString()),
+});
 
-  return (
-    <TouchableOpacity
-      style={styles.listingCard}
-      onPress={onPress}
-      activeOpacity={0.9}
-    >
-      <View style={styles.listingImageWrapper}>
-        <Image
-          source={{ uri: listing.images[0] }}
-          style={styles.listingImage}
-          resizeMode="cover"
-        />
-        <View style={styles.imageBadges}>
-          <ConditionBadge condition={listing.condition} />
-          {discount > 0 && (
-            <View style={[styles.discountBadge, { backgroundColor: Colors.danger }]}>
-              <Text style={styles.discountText}>-{discount}%</Text>
-            </View>
-          )}
-        </View>
-        <TouchableOpacity
-          style={styles.favoriteBtn}
-          onPress={(e) => { e.stopPropagation(); onFavorite(listing.id); }}
-          activeOpacity={0.8}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-        >
-          <Icon
-            name={listing.isFavorite ? 'heart' : 'heart-outline'}
-            size={22}
-            color={listing.isFavorite ? Colors.danger : Colors.textInverse}
-            style={styles.favoriteIcon}
-          />
-        </TouchableOpacity>
-      </View>
+const MarketplaceScreen: React.FC<Props> = () => {
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const numColumns = width >= 640 ? 2 : 1;
+  const user = useAppSelector((s) => s.auth.user);
 
-      <View style={styles.listingBody}>
-        <View style={styles.listingTopRow}>
-          <Text style={styles.listingTitle} numberOfLines={2}>{listing.title}</Text>
-          <View style={[styles.categoryTag, { backgroundColor: conditionConfig.bg }]}>
-            <Icon name={conditionConfig.icon} size={10} color={conditionConfig.color} style={styles.tagIcon} />
-            <Text style={[styles.categoryTagText, { color: conditionConfig.color }]}>{conditionConfig.label}</Text>
-          </View>
-        </View>
-
-        {listing.tags && listing.tags.length > 0 && (
-          <View style={styles.tagsRow}>
-            {listing.tags.slice(0, 3).map((tag, i) => (
-              <View key={i} style={styles.tag}>
-                <Text style={styles.tagText}>#{tag}</Text>
-              </View>
-            ))}
-          </View>
-        )}
-
-        <View style={styles.priceRow}>
-          <Text style={styles.listingPrice}>Rp {listing.price.toLocaleString('id-ID')}</Text>
-          {listing.originalPrice && (
-            <Text style={styles.originalPrice}>Rp {listing.originalPrice.toLocaleString('id-ID')}</Text>
-          )}
-        </View>
-
-        <View style={styles.listingMeta}>
-          <View style={styles.metaItem}>
-            <Icon name="map-marker" size={13} color={Colors.textTertiary} />
-            <Text style={styles.metaText}>{listing.location}</Text>
-          </View>
-          <View style={styles.metaItem}>
-            <Ionicons name="star" size={13} color={Colors.warning} />
-            <Text style={styles.metaText}>{listing.rating}</Text>
-            <Text style={styles.reviewCount}>({listing.reviewCount})</Text>
-          </View>
-        </View>
-
-        <TouchableOpacity
-          style={styles.sellerRow}
-          onPress={(e) => { e.stopPropagation(); onSellerPress(listing.seller.id); }}
-          activeOpacity={0.7}
-        >
-          <View style={styles.sellerAvatar}>
-            {listing.seller.avatar ? (
-              <Image source={{ uri: listing.seller.avatar }} style={styles.sellerAvatarImage} />
-            ) : (
-              <Icon name="account-circle" size={28} color={Colors.textTertiary} />
-            )}
-            {listing.seller.verified && (
-              <View style={styles.verifiedBadge}>
-                <Ionicons name="checkmark-circle" size={12} color={Colors.primary} />
-              </View>
-            )}
-          </View>
-          <View style={styles.sellerInfo}>
-            <Text style={styles.sellerName}>{listing.seller.name}</Text>
-            {listing.seller.responseRate && (
-              <View style={styles.sellerMeta}>
-                <Icon name="reply" size={10} color={Colors.textTertiary} />
-                <Text style={styles.sellerMetaText}>{listing.seller.responseRate}% respon</Text>
-              </View>
-            )}
-          </View>
-          <Icon name="chevron-right" size={18} color={Colors.textTertiary} />
-        </TouchableOpacity>
-      </View>
-    </TouchableOpacity>
-  );
-};
-
-const EmptyState: React.FC<{ onClearFilters: () => void }> = ({ onClearFilters }) => (
-  <View style={styles.emptyState}>
-    <Icon name="package-variant-closed" size={64} color={Colors.textTertiary} />
-    <Text style={styles.emptyTitle}>Tidak Ada Barang Ditemukan</Text>
-    <Text style={styles.emptySubtitle}>Coba ubah pencarian atau filter kategori</Text>
-    <Button variant="outline" title="Reset Filter" onPress={onClearFilters} style={styles.emptyBtn} />
-  </View>
-);
-
-const SellButton: React.FC<{ onPress: () => void }> = ({ onPress }) => (
-  <TouchableOpacity style={styles.sellBtn} onPress={onPress} activeOpacity={0.9}>
-    <View style={styles.sellBtnContent}>
-      <Icon name="plus" size={22} color={Colors.textInverse} />
-      <Text style={styles.sellBtnText}>Jual Barang</Text>
-    </View>
-    <Icon name="chevron-right" size={22} color={Colors.textInverse} />
-  </TouchableOpacity>
-);
-
-const MarketplaceScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
-  const user = useAppSelector((state: RootState) => state.auth.user);
+  const [listings, setListings] = useState<Listing[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
-  const [refreshing, setRefreshing] = useState(false);
+  const [selectedCondition, setSelectedCondition] = useState<Condition | 'all'>('all');
+  const [sortMode, setSortMode] = useState<SortMode>('newest');
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [favorites, setFavorites] = useState<Set<string>>(new Set());
 
-  const filteredListings = useMemo(() => {
-    return MOCK_LISTINGS.filter((item) => {
-      const matchSearch =
-        item.title.toLowerCase().includes(search.toLowerCase()) ||
-        item.seller.name.toLowerCase().includes(search.toLowerCase()) ||
-        item.tags?.some((tag) => tag.toLowerCase().includes(search.toLowerCase()));
-      const matchCategory = selectedCategory === 'all' || item.category === selectedCategory;
-      return matchSearch && matchCategory;
-    });
-  }, [search, selectedCategory]);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [detailItem, setDetailItem] = useState<Listing | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
 
-  const handleRefresh = useCallback(async () => {
-    setRefreshing(true);
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    setRefreshing(false);
+  const [draftTitle, setDraftTitle] = useState('');
+  const [draftPrice, setDraftPrice] = useState('');
+  const [draftLocation, setDraftLocation] = useState('');
+  const [draftCategory, setDraftCategory] = useState('gear');
+  const [draftCondition, setDraftCondition] = useState<Condition>('good');
+  const [draftDesc, setDraftDesc] = useState('');
+  const [draftError, setDraftError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const loadListings = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
+    setError(null);
+    try {
+      const res = await apiClient.get('/marketplace', { timeout: 3500 });
+      const rawList = Array.isArray(res.data)
+        ? res.data
+        : Array.isArray(res.data?.data)
+          ? res.data.data
+          : [];
+      const remote = rawList.map(normalizeListing);
+      setListings((prev) => {
+        const local = prev.filter((item) => item.localOnly);
+        return [...local, ...remote];
+      });
+    } catch {
+      setError('Tidak dapat terhubung ke server marketplace.');
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
   }, []);
 
-  const handleFavorite = useCallback((id: string) => {
+  useEffect(() => {
+    loadListings(false);
+  }, [loadListings]);
+
+  const toggleFavorite = useCallback((id: string) => {
     setFavorites((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
@@ -408,282 +162,774 @@ const MarketplaceScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
     });
   }, []);
 
-  const handleSellerPress = useCallback((sellerId: string) => {
-    navigation.navigate('SellerProfile', { sellerId });
-  }, [navigation]);
+  const filteredListings = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = listings.filter((item) => {
+      if (selectedCategory !== 'all' && item.category !== selectedCategory) return false;
+      if (selectedCondition !== 'all' && item.condition !== selectedCondition) return false;
+      if (favoritesOnly && !favorites.has(item.id)) return false;
+      if (!q) return true;
+      return (
+        item.title.toLowerCase().includes(q) ||
+        item.location.toLowerCase().includes(q) ||
+        (item.description ?? '').toLowerCase().includes(q)
+      );
+    });
+    if (sortMode === 'price_asc') {
+      return [...list].sort((a, b) => a.price - b.price);
+    }
+    if (sortMode === 'price_desc') {
+      return [...list].sort((a, b) => b.price - a.price);
+    }
+    return list;
+  }, [listings, search, selectedCategory, selectedCondition, favoritesOnly, favorites, sortMode]);
 
-  const handleListingPress = useCallback((listing: Listing) => {
-    navigation.navigate('ListingDetail', { listing });
-  }, [navigation]);
-
-  const handleSellPress = useCallback(() => {
-    navigation.navigate('CreateListing');
-  }, [navigation]);
+  const hasActiveFilter =
+    selectedCondition !== 'all' || sortMode !== 'newest' || favoritesOnly;
+  const isFiltered =
+    hasActiveFilter || search.trim().length > 0 || selectedCategory !== 'all';
 
   const clearFilters = useCallback(() => {
     setSearch('');
     setSelectedCategory('all');
+    setSelectedCondition('all');
+    setSortMode('newest');
+    setFavoritesOnly(false);
   }, []);
 
-  const categoryChips = useMemo(() =>
-    CATEGORIES.map((cat) => (
-      <CategoryChip
-        key={cat.id}
-        category={cat}
-        active={selectedCategory === cat.id}
-        onPress={() => setSelectedCategory(cat.id)}
-      />
-    )),
-    [selectedCategory]
-  );
+  const handleCreate = useCallback(async () => {
+    if (draftTitle.trim().length < 3) {
+      setDraftError('Nama barang minimal 3 karakter.');
+      return;
+    }
+    const priceNum = Number(draftPrice.replace(/[^0-9]/g, ''));
+    if (!Number.isFinite(priceNum) || priceNum <= 0) {
+      setDraftError('Masukkan harga yang valid.');
+      return;
+    }
+    if (!draftLocation.trim()) {
+      setDraftError('Masukkan kota atau lokasi barang.');
+      return;
+    }
+    setDraftError('');
+    setSubmitting(true);
+
+    const payload = {
+      sellerId: user?.id || 'dev-user',
+      title: draftTitle.trim(),
+      price: priceNum,
+      condition: draftCondition,
+      categoryId: draftCategory,
+      location: draftLocation.trim(),
+      description: draftDesc.trim() || undefined,
+    };
+
+    try {
+      const res = await apiClient.post('/marketplace', payload, { timeout: 4000 });
+      if (res.data?.id) {
+        setListings((prev) => [normalizeListing(res.data, 0), ...prev]);
+      } else {
+        throw new Error('queued');
+      }
+    } catch {
+      const localItem: Listing = {
+        id: `local-${Date.now()}`,
+        title: payload.title,
+        price: payload.price,
+        condition: draftCondition,
+        category: draftCategory,
+        location: payload.location,
+        description: payload.description,
+        sellerName: user?.fullName || 'Anda',
+        createdAt: new Date().toISOString(),
+        localOnly: true,
+      };
+      setListings((prev) => [localItem, ...prev]);
+      Alert.alert(
+        'Tersimpan lokal',
+        'Server marketplace belum terhubung. Iklan Anda disimpan sementara di perangkat ini.',
+      );
+    } finally {
+      setSubmitting(false);
+      setDraftTitle('');
+      setDraftPrice('');
+      setDraftLocation('');
+      setDraftDesc('');
+      setCreateOpen(false);
+    }
+  }, [
+    draftTitle,
+    draftPrice,
+    draftLocation,
+    draftCategory,
+    draftCondition,
+    draftDesc,
+    user?.id,
+    user?.fullName,
+  ]);
+
+  const handleShareItem = async (item: Listing) => {
+    try {
+      await Share.share({
+        title: item.title,
+        message: `${item.title} (${CONDITION_META[item.condition].label}) - ${formatCurrency(item.price)} di ${item.location}. Dilihat di Jejak.`,
+      });
+    } catch {
+      // Dismissed.
+    }
+  };
+
+  const renderItem = ({ item }: { item: Listing }) => {
+    const cond = CONDITION_META[item.condition];
+    const isFav = favorites.has(item.id);
+    const catIcon =
+      CATEGORIES.find((c) => c.id === item.category)?.icon ?? 'package-variant-closed';
+
+    if (numColumns > 1) {
+      return (
+        <Card
+          padded={false}
+          style={styles.gridCard}
+          onPress={() => setDetailItem(item)}
+        >
+          <View style={[styles.gridThumb, { backgroundColor: colors.muted }]}>
+            {item.imageUri ? (
+              <Image
+                source={{ uri: item.imageUri }}
+                style={StyleSheet.absoluteFill}
+                resizeMode="cover"
+              />
+            ) : (
+              <Icon name={catIcon} size={32} color={colors.textTertiary} />
+            )}
+            <TouchableOpacity
+              style={[styles.favOverlay, { backgroundColor: colors.surface }]}
+              onPress={() => toggleFavorite(item.id)}
+              accessibilityRole="button"
+              accessibilityLabel={isFav ? 'Hapus dari favorit' : 'Simpan ke favorit'}
+            >
+              <Icon
+                name={isFav ? 'heart' : 'heart-outline'}
+                size={19}
+                color={isFav ? colors.sos : colors.text}
+              />
+            </TouchableOpacity>
+          </View>
+          <View style={styles.gridBody}>
+            <View style={styles.badgeRow}>
+              <Badge variant={cond.variant}>{cond.label}</Badge>
+              {item.localOnly ? <Badge variant="warning">Lokal</Badge> : null}
+            </View>
+            <Text style={[Typography.subtitle2, { color: colors.text }]} numberOfLines={2}>
+              {item.title}
+            </Text>
+            <Text style={[styles.priceText, { color: colors.primary }]}>
+              {formatCurrency(item.price)}
+            </Text>
+            <Text style={[Typography.caption, { color: colors.textSecondary }]} numberOfLines={1}>
+              {item.location}
+            </Text>
+          </View>
+        </Card>
+      );
+    }
+
+    return (
+      <Card
+        padded={false}
+        style={styles.rowCard}
+        onPress={() => setDetailItem(item)}
+      >
+        <View style={[styles.rowThumb, { backgroundColor: colors.muted }]}>
+          {item.imageUri ? (
+            <Image
+              source={{ uri: item.imageUri }}
+              style={StyleSheet.absoluteFill}
+              resizeMode="cover"
+            />
+          ) : (
+            <Icon name={catIcon} size={28} color={colors.textTertiary} />
+          )}
+        </View>
+        <View style={styles.rowBody}>
+          <View style={styles.rowTop}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={[Typography.subtitle1, { color: colors.text }]} numberOfLines={2}>
+                {item.title}
+              </Text>
+              <Text style={[styles.priceText, { color: colors.primary, marginTop: 2 }]}>
+                {formatCurrency(item.price)}
+              </Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => toggleFavorite(item.id)}
+              style={styles.favBtn}
+              accessibilityRole="button"
+              accessibilityLabel={isFav ? 'Hapus dari favorit' : 'Simpan ke favorit'}
+            >
+              <Icon
+                name={isFav ? 'heart' : 'heart-outline'}
+                size={21}
+                color={isFav ? colors.sos : colors.textSecondary}
+              />
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.rowMeta}>
+            <Badge variant={cond.variant}>{cond.label}</Badge>
+            {item.localOnly ? <Badge variant="warning">Lokal</Badge> : null}
+            <View style={styles.locWrap}>
+              <Icon name="map-marker-outline" size={14} color={colors.textSecondary} />
+              <Text
+                style={[Typography.caption, { color: colors.textSecondary, flexShrink: 1 }]}
+                numberOfLines={1}
+              >
+                {item.location}
+              </Text>
+            </View>
+          </View>
+        </View>
+      </Card>
+    );
+  };
 
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.content}
-      showsVerticalScrollIndicator={false}
-      refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} colors={[Colors.primary]} />
-      }
-    >
-      {/* Header */}
-      <View style={styles.header}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <View
+        style={[
+          styles.header,
+          {
+            paddingTop: insets.top + Spacing.ms,
+            backgroundColor: colors.surface,
+            borderBottomColor: colors.borderLight,
+          },
+        ]}
+      >
         <View style={styles.headerTop}>
-          <Text style={styles.title}>Marketplace</Text>
-          <TouchableOpacity
-            style={styles.filterBtn}
-            onPress={() => navigation.navigate('Filters')}
-            activeOpacity={0.8}
-          >
-            <Icon name="filter-outline" size={24} color={Colors.text} />
-            <View style={styles.filterBadge} />
-          </TouchableOpacity>
+          <View style={{ flex: 1 }}>
+            <Text style={[Typography.h3, { color: colors.text }]}>Jual Beli</Text>
+            <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+              Pasar perlengkapan pendakian baru dan bekas
+            </Text>
+          </View>
+          <View style={styles.headerActions}>
+            <TouchableOpacity
+              style={[
+                styles.filterBtn,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: hasActiveFilter ? colors.primary : colors.borderStrong,
+                },
+              ]}
+              onPress={() => setFilterOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Filter dan urutkan barang"
+            >
+              <Icon name="tune-variant" size={20} color={colors.text} />
+              {hasActiveFilter ? (
+                <View style={[styles.filterDot, { backgroundColor: colors.accent }]} />
+              ) : null}
+            </TouchableOpacity>
+            <Button
+              title="Jual"
+              icon="plus"
+              size="sm"
+              onPress={() => setCreateOpen(true)}
+            />
+          </View>
         </View>
-        <Text style={styles.subtitle}>Beli & jual peralatan pendakian bekas & baru</Text>
-      </View>
 
-      {/* Search Bar */}
-      <SearchBar
-        value={search}
-        onChangeText={setSearch}
-        placeholder="Cari barang, penjual, merek, atau tag..."
-        style={styles.searchBar}
-      />
+        <SearchBar
+          value={search}
+          onChangeText={setSearch}
+          placeholder="Cari tenda, carrier, sepatu, lokasi..."
+        />
 
-      {/* Categories */}
-      <View style={styles.categorySection}>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipContainer}
-          style={styles.chipScroll}
+          contentContainerStyle={styles.chipRow}
         >
-          {categoryChips}
+          {CATEGORIES.map((cat) => (
+            <Chip
+              key={cat.id}
+              label={cat.label}
+              icon={cat.icon}
+              active={selectedCategory === cat.id}
+              onPress={() => setSelectedCategory(cat.id)}
+            />
+          ))}
         </ScrollView>
       </View>
 
-      {/* Results Count */}
-      <View style={styles.resultsRow}>
-        <Text style={styles.resultsText}>
-          {filteredListings.length} barang ditemukan
-          {search && ` untuk "${search}"`}
-        </Text>
-      </View>
-
-      {/* Listings Grid */}
-      {filteredListings.length > 0 ? (
-        <FlatList
-          data={filteredListings}
-          keyExtractor={(item) => item.id}
-          renderItem={({ item }) => (
-            <ListingCard
-              listing={item}
-              onPress={() => handleListingPress(item)}
-              onFavorite={handleFavorite}
-              onSellerPress={handleSellerPress}
+      <FlatList
+        key={`market-${numColumns}`}
+        data={filteredListings}
+        keyExtractor={(item) => item.id}
+        numColumns={numColumns}
+        renderItem={renderItem}
+        contentContainerStyle={styles.listContent}
+        columnWrapperStyle={numColumns > 1 ? styles.columnWrap : undefined}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => loadListings(true)}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
+        }
+        ListHeaderComponent={
+          <View style={styles.listHeaderWrap}>
+            {error ? (
+              <ErrorMessage
+                message={error}
+                variant={listings.length > 0 ? 'inline' : 'card'}
+                onRetry={() => loadListings(false)}
+              />
+            ) : null}
+            {listings.length > 0 ? (
+              <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+                {filteredListings.length} barang ditampilkan
+                {search.trim() ? ` untuk "${search.trim()}"` : ''}
+              </Text>
+            ) : null}
+          </View>
+        }
+        ListEmptyComponent={
+          loading ? (
+            <Card style={styles.loadingCard}>
+              <ActivityIndicator size="small" color={colors.primary} />
+              <Text
+                style={[
+                  Typography.body2,
+                  { color: colors.textSecondary, marginLeft: Spacing.sm },
+                ]}
+              >
+                Memuat daftar perlengkapan...
+              </Text>
+            </Card>
+          ) : isFiltered ? (
+            <EmptyState
+              icon="package-variant-closed"
+              title="Barang tidak ditemukan"
+              message="Ubah kata kunci pencarian atau reset filter aktif."
+              actionLabel="Reset filter"
+              onAction={clearFilters}
             />
-          )}
-          contentContainerStyle={styles.grid}
-          numColumns={2}
-          columnWrapperStyle={styles.columnWrapper}
-        />
-      ) : (
-        <EmptyState onClearFilters={clearFilters} />
-      )}
+          ) : (
+            <EmptyState
+              icon="storefront-outline"
+              title="Belum ada perlengkapan dijual"
+              message={
+                error
+                  ? 'Daftar akan muncul otomatis saat server marketplace aktif. Anda tetap bisa membuat draf iklan.'
+                  : 'Jadilah yang pertama menawarkan perlengkapan pendakian Anda.'
+              }
+              actionLabel="Pasang iklan"
+              onAction={() => setCreateOpen(true)}
+            />
+          )
+        }
+      />
 
-      {/* Sell Button */}
-      <SellButton onPress={handleSellPress} />
+      {/* Filter Sheet */}
+      <BottomSheetModal
+        visible={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        title="Filter & urutan"
+        footer={
+          <View style={styles.footerRow}>
+            <Button
+              title="Reset"
+              variant="outline"
+              onPress={() => {
+                setSelectedCondition('all');
+                setSortMode('newest');
+                setFavoritesOnly(false);
+              }}
+            />
+            <Button
+              title="Terapkan"
+              onPress={() => setFilterOpen(false)}
+              style={{ flex: 1 }}
+            />
+          </View>
+        }
+      >
+        <View style={styles.formStack}>
+          <View style={styles.fieldGroup}>
+            <Text style={[Typography.label, { color: colors.text }]}>Kondisi</Text>
+            <View style={styles.wrapChips}>
+              <Chip
+                label="Semua"
+                active={selectedCondition === 'all'}
+                onPress={() => setSelectedCondition('all')}
+              />
+              {(Object.keys(CONDITION_META) as Condition[]).map((c) => (
+                <Chip
+                  key={c}
+                  label={CONDITION_META[c].label}
+                  active={selectedCondition === c}
+                  onPress={() => setSelectedCondition(c)}
+                />
+              ))}
+            </View>
+          </View>
 
-      <View style={styles.bottomSpacer} />
-    </ScrollView>
+          <View style={styles.fieldGroup}>
+            <Text style={[Typography.label, { color: colors.text }]}>Urutkan</Text>
+            <View style={styles.wrapChips}>
+              {[
+                { id: 'newest' as const, label: 'Terbaru' },
+                { id: 'price_asc' as const, label: 'Harga terendah' },
+                { id: 'price_desc' as const, label: 'Harga tertinggi' },
+              ].map((s) => (
+                <Chip
+                  key={s.id}
+                  label={s.label}
+                  active={sortMode === s.id}
+                  onPress={() => setSortMode(s.id)}
+                />
+              ))}
+            </View>
+          </View>
+
+          <View style={styles.fieldGroup}>
+            <Chip
+              label="Tampilkan hanya favorit"
+              icon={favoritesOnly ? 'heart' : 'heart-outline'}
+              active={favoritesOnly}
+              onPress={() => setFavoritesOnly((v) => !v)}
+            />
+          </View>
+        </View>
+      </BottomSheetModal>
+
+      {/* Listing Detail Sheet */}
+      <BottomSheetModal
+        visible={detailItem !== null}
+        onClose={() => setDetailItem(null)}
+        title="Detail perlengkapan"
+        footer={
+          detailItem ? (
+            <View style={styles.footerRow}>
+              <Button
+                title="Bagikan"
+                variant="outline"
+                icon="share-variant-outline"
+                onPress={() => handleShareItem(detailItem)}
+              />
+              {/* TODO: Connect direct seller chat/escrow route */}
+              <Button
+                title="Hubungi (Segera hadir)"
+                disabled
+                style={{ flex: 1 }}
+              />
+            </View>
+          ) : null
+        }
+      >
+        {detailItem ? (
+          <View style={styles.formStack}>
+            <View
+              style={[
+                styles.detailImageBox,
+                { backgroundColor: colors.muted, borderColor: colors.borderLight },
+              ]}
+            >
+              {detailItem.imageUri ? (
+                <Image
+                  source={{ uri: detailItem.imageUri }}
+                  style={StyleSheet.absoluteFill}
+                  resizeMode="cover"
+                />
+              ) : (
+                <Icon
+                  name={
+                    CATEGORIES.find((c) => c.id === detailItem.category)?.icon ??
+                    'package-variant-closed'
+                  }
+                  size={44}
+                  color={colors.textTertiary}
+                />
+              )}
+            </View>
+            <View style={styles.badgeRow}>
+              <Badge variant={CONDITION_META[detailItem.condition].variant}>
+                {CONDITION_META[detailItem.condition].label}
+              </Badge>
+              {detailItem.localOnly ? <Badge variant="warning">Lokal</Badge> : null}
+            </View>
+            <Text style={[Typography.h3, { color: colors.text }]}>
+              {detailItem.title}
+            </Text>
+            <Text style={[styles.detailPrice, { color: colors.primary }]}>
+              {formatCurrency(detailItem.price)}
+            </Text>
+            <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+              Lokasi: {detailItem.location}
+              {detailItem.sellerName ? ` · Penjual: ${detailItem.sellerName}` : ''}
+            </Text>
+            {detailItem.description ? (
+              <Text style={[Typography.body2, { color: colors.text, marginTop: 4 }]}>
+                {detailItem.description}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+      </BottomSheetModal>
+
+      {/* Create Listing Sheet */}
+      <BottomSheetModal
+        visible={createOpen}
+        onClose={() => {
+          setCreateOpen(false);
+          setDraftError('');
+        }}
+        title="Pasang iklan gear"
+        footer={
+          <Button
+            title="Simpan iklan"
+            icon="check"
+            size="lg"
+            fullWidth
+            loading={submitting}
+            onPress={handleCreate}
+          />
+        }
+      >
+        <View style={styles.formStack}>
+          <Input
+            label="Nama perlengkapan"
+            placeholder="Contoh: Tenda dome 2 orang"
+            value={draftTitle}
+            onChangeText={setDraftTitle}
+          />
+          <View style={styles.fieldGroup}>
+            <Text style={[Typography.label, { color: colors.text }]}>Kategori</Text>
+            <View style={styles.wrapChips}>
+              {CATEGORIES.filter((c) => c.id !== 'all').map((cat) => (
+                <Chip
+                  key={cat.id}
+                  label={cat.label}
+                  active={draftCategory === cat.id}
+                  onPress={() => setDraftCategory(cat.id)}
+                />
+              ))}
+            </View>
+          </View>
+          <View style={styles.fieldGroup}>
+            <Text style={[Typography.label, { color: colors.text }]}>Kondisi</Text>
+            <View style={styles.wrapChips}>
+              {(Object.keys(CONDITION_META) as Condition[]).map((c) => (
+                <Chip
+                  key={c}
+                  label={CONDITION_META[c].label}
+                  active={draftCondition === c}
+                  onPress={() => setDraftCondition(c)}
+                />
+              ))}
+            </View>
+          </View>
+          <Input
+            label="Harga (Rp)"
+            placeholder="Contoh: 450000"
+            keyboardType="number-pad"
+            value={draftPrice}
+            onChangeText={setDraftPrice}
+          />
+          <Input
+            label="Lokasi"
+            placeholder="Contoh: Bandung"
+            value={draftLocation}
+            onChangeText={setDraftLocation}
+          />
+          <Input
+            label="Deskripsi (opsional)"
+            placeholder="Jelaskan pemakaian, ukuran, dan kelengkapan..."
+            multiline
+            value={draftDesc}
+            onChangeText={setDraftDesc}
+          />
+          {draftError ? (
+            <ErrorMessage message={draftError} variant="inline" />
+          ) : null}
+        </View>
+      </BottomSheetModal>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
-  content: { padding: Spacing.screenPadding, paddingBottom: Spacing.xxxl, gap: Spacing.lg },
-
-  // Header
-  header: { gap: Spacing.xs },
-  headerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { ...Typography.h3, color: Colors.text, fontWeight: '800' },
-  subtitle: { ...Typography.body2, color: Colors.textSecondary },
-  filterBtn: {
-    position: 'relative',
-    padding: Spacing.sm,
-    backgroundColor: Colors.surface,
-    borderRadius: BorderRadius.round,
-    borderWidth: 1,
-    borderColor: Colors.border,
+  container: { flex: 1 },
+  header: {
+    paddingHorizontal: Spacing.screenPadding,
+    paddingBottom: Spacing.ms,
+    borderBottomWidth: 1,
+    gap: Spacing.ms,
   },
-  filterBadge: {
-    position: 'absolute',
-    top: 4,
-    right: 4,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: Colors.danger,
-  },
-
-  // Search
-  searchBar: { marginTop: Spacing.sm },
-
-  // Categories
-  categorySection: { marginTop: Spacing.xs },
-  chipScroll: { flexGrow: 0, marginBottom: Spacing.sm },
-  chipContainer: { gap: Spacing.sm, paddingRight: Spacing.md, paddingVertical: Spacing.xs },
-
-  categoryChip: {
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderRadius: BorderRadius.round,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.surface,
-  },
-  categoryChipActive: {
-    borderWidth: 2,
-  },
-  categoryChipContent: {
+  headerTop: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-  },
-  categoryChipText: {
-    ...Typography.body2,
-    fontWeight: '500',
-  },
-
-  // Results
-  resultsRow: { paddingVertical: Spacing.xs },
-  resultsText: { ...Typography.caption, color: Colors.textSecondary },
-
-  // Grid
-  grid: { gap: Spacing.md, paddingBottom: Spacing.md },
-  columnWrapper: { justifyContent: 'space-between' },
-
-  // Listing Card
-  listingCard: {
-    width: '48.5%',
-    backgroundColor: Colors.surface,
-    borderRadius: BorderRadius.xl,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    overflow: 'hidden',
-    ...Shadows.sm,
-  },
-  listingImageWrapper: {
-    position: 'relative',
-    height: 160,
-    backgroundColor: Colors.muted,
-  },
-  listingImage: { width: '100%', height: '100%' },
-  imageBadges: {
-    position: 'absolute',
-    top: Spacing.sm,
-    left: Spacing.sm,
-    right: Spacing.sm,
-    flexDirection: 'row',
     justifyContent: 'space-between',
+    gap: Spacing.sm,
   },
-  conditionBadge: {
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  filterBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: BorderRadius.sm,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  filterDot: {
+    position: 'absolute',
+    top: 7,
+    right: 7,
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+  },
+  chipRow: {
+    gap: Spacing.sm,
+    paddingVertical: 2,
+  },
+  listContent: {
+    padding: Spacing.screenPadding,
+    paddingBottom: Spacing.xxl,
+    gap: Spacing.ms,
+    flexGrow: 1,
+  },
+  listHeaderWrap: {
+    gap: Spacing.sm,
+  },
+  columnWrap: {
+    gap: Spacing.ms,
+  },
+  loadingCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: Spacing.xl,
+  },
+  rowCard: {
+    flexDirection: 'row',
+    padding: Spacing.ms,
+    gap: Spacing.ms,
+    alignItems: 'stretch',
+  },
+  rowThumb: {
+    width: 92,
+    height: 92,
+    borderRadius: BorderRadius.sm,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  rowBody: {
+    flex: 1,
+    minWidth: 0,
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+  },
+  rowTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.xs,
+  },
+  favBtn: {
+    width: 40,
+    height: 40,
+    marginTop: -6,
+    marginRight: -8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rowMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    flexWrap: 'wrap',
+  },
+  locWrap: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 3,
-    borderRadius: BorderRadius.round,
+    flexShrink: 1,
   },
-  badgeIcon: { marginTop: 0.5 },
-  badgeText: { ...Typography.caption, fontWeight: '700', fontSize: 10 },
-  discountBadge: {
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 3,
-    borderRadius: BorderRadius.round,
+  priceText: {
+    ...FontStyle.bold,
+    fontSize: 15,
+    lineHeight: 20,
+    fontVariant: ['tabular-nums'],
   },
-  discountText: { ...Typography.caption, color: Colors.textInverse, fontWeight: '800', fontSize: 10 },
-  favoriteBtn: {
-    position: 'absolute',
-    bottom: Spacing.sm,
-    right: Spacing.sm,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: 'rgba(0,0,0,0.4)',
+  gridCard: {
+    flex: 1,
+    maxWidth: '50%',
+    overflow: 'hidden',
+  },
+  gridThumb: {
+    aspectRatio: 1.5,
+    alignItems: 'center',
     justifyContent: 'center',
-    alignItems: 'center',
+    position: 'relative',
   },
-  favoriteIcon: {},
-
-  listingBody: { padding: Spacing.md, gap: Spacing.sm },
-  listingTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  listingTitle: { ...Typography.body1, color: Colors.text, fontWeight: '700', flex: 1, marginRight: Spacing.sm },
-  categoryTag: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: Spacing.sm, paddingVertical: 3, borderRadius: BorderRadius.round, flexShrink: 0 },
-  tagIcon: { marginTop: 0.5 },
-  categoryTagText: { ...Typography.caption, fontWeight: '700', fontSize: 10 },
-  tagsRow: { flexDirection: 'row', gap: Spacing.xs, flexWrap: 'wrap' },
-  tag: { backgroundColor: Colors.muted, paddingHorizontal: Spacing.sm, paddingVertical: 2, borderRadius: BorderRadius.sm },
-  tagText: { ...Typography.caption, color: Colors.textSecondary, fontSize: 11 },
-  priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: Spacing.sm },
-  listingPrice: { ...Typography.h4, color: Colors.primary, fontWeight: '800' },
-  originalPrice: { ...Typography.body2, color: Colors.textTertiary, textDecorationLine: 'line-through' },
-  listingMeta: { flexDirection: 'row', gap: Spacing.md, marginTop: Spacing.xs },
-  metaItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  metaText: { ...Typography.caption, color: Colors.textSecondary },
-  reviewCount: { ...Typography.caption, color: Colors.textTertiary },
-  sellerRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginTop: Spacing.xs, paddingTop: Spacing.xs, borderTopWidth: 1, borderTopColor: Colors.borderLight },
-  sellerAvatar: { position: 'relative', width: 32, height: 32, flexShrink: 0 },
-  sellerAvatarImage: { width: 32, height: 32, borderRadius: 16 },
-  verifiedBadge: { position: 'absolute', bottom: 0, right: 0, backgroundColor: Colors.surface, borderRadius: 6, padding: 1 },
-  sellerInfo: { flex: 1, gap: 1, minWidth: 0 },
-  sellerName: { ...Typography.caption, color: Colors.text, fontWeight: '600' },
-  sellerMeta: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  sellerMetaText: { ...Typography.caption, color: Colors.textTertiary, fontSize: 10 },
-
-  // Empty State
-  emptyState: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: Spacing.xxxl, gap: Spacing.md },
-  emptyTitle: { ...Typography.h4, color: Colors.text, fontWeight: '700' },
-  emptySubtitle: { ...Typography.body2, color: Colors.textSecondary, textAlign: 'center', paddingHorizontal: Spacing.xl },
-  emptyBtn: { marginTop: Spacing.md, width: 160 },
-
-  // Sell Button
-  sellBtn: {
+  favOverlay: {
+    position: 'absolute',
+    top: Spacing.sm,
+    right: Spacing.sm,
+    width: 34,
+    height: 34,
+    borderRadius: BorderRadius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  gridBody: {
+    padding: Spacing.ms,
+    gap: 6,
+  },
+  badgeRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.md,
-    backgroundColor: Colors.primary,
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
-    borderRadius: BorderRadius.xl,
-    marginTop: Spacing.md,
-    ...Shadows.md,
+    gap: 6,
+    flexWrap: 'wrap',
   },
-  sellBtnContent: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  sellBtnText: { color: Colors.textInverse, fontWeight: '700', fontSize: 16 },
-
-  bottomSpacer: { height: Spacing.xxxl },
+  formStack: {
+    gap: Spacing.md,
+  },
+  fieldGroup: {
+    gap: Spacing.sm,
+  },
+  wrapChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
+  },
+  footerRow: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+  },
+  detailImageBox: {
+    height: 180,
+    borderRadius: BorderRadius.md,
+    borderWidth: 1,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  detailPrice: {
+    ...FontStyle.extraBold,
+    fontSize: 22,
+    lineHeight: 28,
+    fontVariant: ['tabular-nums'],
+  },
 });
 
 export default MarketplaceScreen;

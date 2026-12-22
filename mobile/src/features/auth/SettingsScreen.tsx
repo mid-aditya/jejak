@@ -1,21 +1,47 @@
 import React, { useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import Icon from 'react-native-vector-icons/MaterialIcons';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  Alert,
+} from 'react-native';
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useAppDispatch, useAppSelector } from '../../shared/store';
 import { logoutUser } from '../../shared/store/slices/authSlice';
-import { Colors, Typography, Spacing, BorderRadius } from '../../config/theme';
-import { Avatar, Button } from '../../shared/components/ui';
+import { ThemePreference, useTheme } from '../../config/ThemeContext';
+import { BorderRadius, Spacing, Typography } from '../../config/theme';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  ScreenHeader,
+  SectionHeader,
+} from '../../shared/components/ui';
 import type { RootStackScreenProps } from '../../navigation/types';
 
 type Props = RootStackScreenProps<'Settings'>;
 
+const THEME_OPTIONS: Array<{
+  id: ThemePreference;
+  label: string;
+  icon: string;
+}> = [
+  { id: 'light', label: 'Terang', icon: 'white-balance-sunny' },
+  { id: 'dark', label: 'Gelap', icon: 'weather-night' },
+  { id: 'system', label: 'Sistem', icon: 'theme-light-dark' },
+];
+
 const SettingsScreen: React.FC<Props> = ({ navigation }) => {
+  const { colors, preference, setPreference } = useTheme();
   const dispatch = useAppDispatch();
   const { user, isLoading } = useAppSelector((s) => s.auth);
+  const { isOnline, queue } = useAppSelector((s) => s.offline);
 
   const handleLogout = useCallback(() => {
-    Alert.alert('Keluar', 'Yakin ingin keluar dari akun ini?', [
+    Alert.alert('Keluar dari akun', 'Yakin ingin keluar dari akun ini?', [
       { text: 'Batal', style: 'cancel' },
       {
         text: 'Keluar',
@@ -26,134 +52,263 @@ const SettingsScreen: React.FC<Props> = ({ navigation }) => {
   }, [dispatch]);
 
   return (
-    <SafeAreaView style={styles.container}>
-      {/* Manual header (root stack has headerShown: false) */}
-      <View style={styles.header}>
-        <TouchableOpacity
-          onPress={() => navigation.goBack()}
-          style={styles.backBtn}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-        >
-          <Icon name="arrow-back" size={24} color={Colors.text} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Pengaturan</Text>
-        <View style={styles.backBtn} />
-      </View>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <ScreenHeader title="Pengaturan" onBack={() => navigation.goBack()} />
 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        {/* Profile summary */}
-        <View style={styles.profileCard}>
-          <Avatar name={user?.fullName || 'Pendaki'} uri={user?.avatar} size={56} />
-          <View style={styles.profileInfo}>
-            <Text style={styles.profileName}>{user?.fullName || 'Nama Pengguna'}</Text>
-            <Text style={styles.profileEmail}>{user?.email || ''}</Text>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        <Card
+          style={styles.profileCard}
+          onPress={() => navigation.navigate('Main', { screen: 'Profile' })}
+        >
+          <Avatar name={user?.fullName || 'Pendaki'} uri={user?.avatar} size={52} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={[Typography.subtitle1, { color: colors.text }]} numberOfLines={1}>
+              {user?.fullName || 'Pendaki'}
+            </Text>
+            <Text style={[Typography.caption, { color: colors.textSecondary }]} numberOfLines={1}>
+              {user?.email || 'Buka profil'}
+            </Text>
+          </View>
+          <Icon name="chevron-right" size={20} color={colors.textTertiary} />
+        </Card>
+
+        {/* Appearance */}
+        <View style={styles.section}>
+          <SectionHeader
+            title="Tampilan"
+            subtitle="Mode terang untuk keterbacaan di luar ruang, gelap untuk malam hari"
+          />
+          <View
+            style={[
+              styles.themeGroup,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+            accessibilityRole="radiogroup"
+          >
+            {THEME_OPTIONS.map((opt) => {
+              const active = preference === opt.id;
+              return (
+                <TouchableOpacity
+                  key={opt.id}
+                  style={[
+                    styles.themeBtn,
+                    {
+                      backgroundColor: active
+                        ? colors.primary
+                        : 'transparent',
+                    },
+                  ]}
+                  onPress={() => setPreference(opt.id)}
+                  activeOpacity={0.78}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: active }}
+                >
+                  <Icon
+                    name={opt.icon}
+                    size={18}
+                    color={active ? colors.onPrimary : colors.textSecondary}
+                  />
+                  <Text
+                    style={[
+                      Typography.buttonSmall,
+                      { color: active ? colors.onPrimary : colors.text },
+                    ]}
+                  >
+                    {opt.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
         </View>
 
-        {/* Account */}
-        <Text style={styles.sectionTitle}>Akun</Text>
-        <View style={styles.list}>
-          <TouchableOpacity style={styles.row} onPress={() => navigation.navigate('Main', { screen: 'Profile' })} activeOpacity={0.7}>
-            <Icon name="person" size={20} color={Colors.primary} />
-            <Text style={styles.rowLabel}>Profil Saya</Text>
-            <Icon name="chevron-right" size={20} color={Colors.textTertiary} />
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.row} onPress={() => navigation.navigate('VerifyIdentity')} activeOpacity={0.7}>
-            <Icon name="verified-user" size={20} color={Colors.info} />
-            <Text style={styles.rowLabel}>Verifikasi Identitas</Text>
-            <Icon name="chevron-right" size={20} color={Colors.textTertiary} />
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.row} onPress={() => navigation.navigate('OfflineMapManager')} activeOpacity={0.7}>
-            <Icon name="offline-pin" size={20} color={Colors.warning} />
-            <Text style={styles.rowLabel}>Peta Offline</Text>
-            <Icon name="chevron-right" size={20} color={Colors.textTertiary} />
-          </TouchableOpacity>
+        {/* Account & Safety */}
+        <View style={styles.section}>
+          <SectionHeader title="Akun & keselamatan" />
+          <Card padded={false} style={styles.listCard}>
+            <TouchableOpacity
+              style={styles.row}
+              onPress={() => navigation.navigate('Main', { screen: 'Profile' })}
+              activeOpacity={0.75}
+            >
+              <Icon name="account-outline" size={20} color={colors.primary} />
+              <Text style={[Typography.body2, { color: colors.text, flex: 1 }]}>
+                Profil & kontak darurat
+              </Text>
+              <Icon name="chevron-right" size={20} color={colors.textTertiary} />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[
+                styles.row,
+                { borderTopWidth: 1, borderTopColor: colors.borderLight },
+              ]}
+              onPress={() => navigation.navigate('VerifyIdentity')}
+              activeOpacity={0.75}
+            >
+              <Icon
+                name="shield-check-outline"
+                size={20}
+                color={colors.primary}
+              />
+              <Text style={[Typography.body2, { color: colors.text, flex: 1 }]}>
+                Verifikasi identitas
+              </Text>
+              <Badge variant="primary">
+                Lv. {user?.verificationLevel ?? 0}
+              </Badge>
+              <Icon name="chevron-right" size={20} color={colors.textTertiary} />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[
+                styles.row,
+                { borderTopWidth: 1, borderTopColor: colors.borderLight },
+              ]}
+              onPress={() => navigation.navigate('Emergency')}
+              activeOpacity={0.75}
+            >
+              <Icon name="alarm-light-outline" size={20} color={colors.dangerText} />
+              <Text style={[Typography.body2, { color: colors.text, flex: 1 }]}>
+                Panel siaga & SOS
+              </Text>
+              <Icon name="chevron-right" size={20} color={colors.textTertiary} />
+            </TouchableOpacity>
+          </Card>
+        </View>
+
+        {/* Offline & Sync */}
+        <View style={styles.section}>
+          <SectionHeader title="Koneksi & offline" />
+          <Card padded={false} style={styles.listCard}>
+            <View style={styles.row}>
+              <Icon
+                name={isOnline ? 'cloud-check-outline' : 'cloud-off-outline'}
+                size={20}
+                color={isOnline ? colors.success : colors.warningText}
+              />
+              <Text style={[Typography.body2, { color: colors.text, flex: 1 }]}>
+                Status jaringan
+              </Text>
+              <Badge variant={isOnline ? 'success' : 'warning'}>
+                {isOnline ? 'Online' : 'Offline'}
+              </Badge>
+            </View>
+            <View
+              style={[
+                styles.row,
+                { borderTopWidth: 1, borderTopColor: colors.borderLight },
+              ]}
+            >
+              <Icon name="sync" size={20} color={colors.textSecondary} />
+              <Text style={[Typography.body2, { color: colors.text, flex: 1 }]}>
+                Antrean sinkronisasi
+              </Text>
+              <Text style={[Typography.monoSm, { color: colors.textSecondary }]}>
+                {queue.length} item
+              </Text>
+            </View>
+            {/* TODO: Wire OfflineMapManager tile pack downloader */}
+            <View
+              style={[
+                styles.row,
+                { borderTopWidth: 1, borderTopColor: colors.borderLight, opacity: 0.7 },
+              ]}
+            >
+              <Icon name="map-outline" size={20} color={colors.textTertiary} />
+              <Text style={[Typography.body2, { color: colors.textSecondary, flex: 1 }]}>
+                Unduh peta offline
+              </Text>
+              <Badge variant="secondary">Segera hadir</Badge>
+            </View>
+          </Card>
         </View>
 
         {/* About */}
-        <Text style={styles.sectionTitle}>Tentang</Text>
-        <View style={styles.list}>
-          <View style={styles.row}>
-            <Icon name="info" size={20} color={Colors.textSecondary} />
-            <Text style={styles.rowLabel}>Versi Aplikasi</Text>
-            <Text style={styles.rowValue}>1.0.0</Text>
-          </View>
+        <View style={styles.section}>
+          <SectionHeader title="Tentang" />
+          <Card padded={false} style={styles.listCard}>
+            <View style={styles.row}>
+              <Icon name="information-outline" size={20} color={colors.textSecondary} />
+              <Text style={[Typography.body2, { color: colors.text, flex: 1 }]}>
+                Versi aplikasi
+              </Text>
+              <Text style={[Typography.monoSm, { color: colors.textSecondary }]}>
+                1.0.0
+              </Text>
+            </View>
+          </Card>
         </View>
 
         <Button
-          title="Keluar"
+          title="Keluar dari akun"
           variant="danger"
           size="lg"
           icon="logout"
+          fullWidth
           loading={isLoading}
           onPress={handleLogout}
           style={styles.logoutBtn}
         />
-        <Text style={styles.footnote}>Jejak · Pendakian Gunung Indonesia</Text>
+        <Text
+          style={[
+            Typography.caption,
+            { color: colors.textTertiary, textAlign: 'center', marginTop: Spacing.ms },
+          ]}
+        >
+          Jejak · Pendakian Gunung Indonesia
+        </Text>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.screenPadding,
-    paddingVertical: Spacing.sm,
-    backgroundColor: Colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.borderLight,
+  container: { flex: 1 },
+  content: {
+    padding: Spacing.screenPadding,
+    paddingBottom: Spacing.xxl,
+    gap: Spacing.lg,
   },
-  backBtn: { padding: 4, width: 32 },
-  headerTitle: { ...Typography.subtitle1, color: Colors.text, fontWeight: '700' },
-  content: { padding: Spacing.screenPadding, paddingBottom: Spacing.xxl },
   profileCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.md,
-    backgroundColor: Colors.surface,
+    gap: Spacing.ms,
+  },
+  section: {},
+  themeGroup: {
+    flexDirection: 'row',
+    padding: 4,
     borderRadius: BorderRadius.md,
     borderWidth: 1,
-    borderColor: Colors.borderLight,
-    padding: Spacing.md,
-    marginBottom: Spacing.lg,
+    gap: 4,
   },
-  profileInfo: { flex: 1 },
-  profileName: { ...Typography.subtitle1, color: Colors.text, fontWeight: '700' },
-  profileEmail: { ...Typography.caption, color: Colors.textSecondary, marginTop: 2 },
-  sectionTitle: {
-    ...Typography.subtitle2,
-    color: Colors.textSecondary,
-    fontWeight: '700',
-    marginBottom: Spacing.sm,
-    marginTop: Spacing.md,
+  themeBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    minHeight: 44,
+    borderRadius: BorderRadius.sm,
+    paddingHorizontal: Spacing.sm,
   },
-  list: {
-    backgroundColor: Colors.surface,
-    borderRadius: BorderRadius.md,
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
+  listCard: {
     overflow: 'hidden',
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.md,
-    padding: Spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Colors.borderLight,
+    gap: Spacing.ms,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.ms,
+    minHeight: 54,
   },
-  rowLabel: { flex: 1, ...Typography.body2, color: Colors.text },
-  rowValue: { ...Typography.caption, color: Colors.textSecondary },
-  logoutBtn: { marginTop: Spacing.xl },
-  footnote: {
-    ...Typography.caption,
-    color: Colors.textTertiary,
-    textAlign: 'center',
-    marginTop: Spacing.lg,
+  logoutBtn: {
+    marginTop: Spacing.sm,
   },
 });
 
