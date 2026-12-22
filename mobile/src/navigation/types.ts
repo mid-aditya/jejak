@@ -1,8 +1,11 @@
 import type { StackScreenProps } from '@react-navigation/stack';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
-import type { CompositeScreenProps, NavigatorScreenParams } from '@react-navigation/native';
+import type {
+  CompositeScreenProps,
+  NavigatorScreenParams,
+} from '@react-navigation/native';
+import type { Mountain } from '../shared/data/mountains';
 
-// ── Auth Stack ────────────────────────────────────────────────────────────────
 export type AuthStackParamList = {
   Login: undefined;
   Register: undefined;
@@ -10,12 +13,9 @@ export type AuthStackParamList = {
   ForgotPassword: { email?: string };
 };
 
-export type AuthScreenProps<T extends keyof AuthStackParamList> = StackScreenProps<
-  AuthStackParamList,
-  T
->;
+export type AuthScreenProps<T extends keyof AuthStackParamList> =
+  StackScreenProps<AuthStackParamList, T>;
 
-// ── Main Tabs ─────────────────────────────────────────────────────────────────
 export type MainTabParamList = {
   Home: undefined;
   Maps: undefined;
@@ -24,40 +24,47 @@ export type MainTabParamList = {
   Profile: undefined;
 };
 
-export type MainTabScreenProps<T extends keyof MainTabParamList> = CompositeScreenProps<
-  BottomTabScreenProps<MainTabParamList, T>,
-  RootStackScreenProps<keyof RootStackParamList>
->;
+export type MainTabScreenProps<T extends keyof MainTabParamList> =
+  CompositeScreenProps<
+    BottomTabScreenProps<MainTabParamList, T>,
+    RootStackScreenProps<keyof RootStackParamList>
+  >;
 
-// ── Root Stack ────────────────────────────────────────────────────────────────
-export type RootStackParamList = {
-  Auth: undefined;
-  Main: NavigatorScreenParams<MainTabParamList>;
-  SOS: undefined;
-  TripDetail: { trip?: Record<string, any> };
-  Chat: { team?: { title?: string; host?: string }; threadId?: string };
-  FindTeam: { teamId?: string };
-  Settings: undefined;
-  MountainDetail: { mountain: Record<string, any> };
-  ThreadDetail: { thread: Record<string, any> };
-  GearDetail: { item: Record<string, any> };
-  CreateListing: undefined;
-  CreateThread: undefined;
-  OfflineMapManager: undefined;
-  GPSTracker: undefined;
-  Emergency: undefined;
-  CheckInOut: { mode?: 'checkin' | 'checkout' };
-  VerifyIdentity: undefined;
-  BasecampList: undefined;
-  TripPlanner: undefined;
+export type TripDetailParam = {
+  id?: string;
+  mountainName: string;
+  route?: string;
+  date?: string;
+  duration?: string;
+  distance?: string;
+  elevation?: number;
+  elevationGain?: string;
+  status?: 'completed' | 'active' | 'planned' | 'overdue';
+  lat?: number;
+  lng?: number;
 };
 
-export type RootStackScreenProps<T extends keyof RootStackParamList> = StackScreenProps<
-  RootStackParamList,
-  T
->;
+export type RootStackParamList = {
+  Auth: undefined;
+  Main: NavigatorScreenParams<MainTabParamList> | undefined;
+  SOS: undefined;
+  Emergency: undefined;
+  MountainDetail: { mountain?: Mountain; mountainId?: string };
+  TripDetail: { trip?: TripDetailParam };
+  Settings: undefined;
+  CheckInOut:
+    | {
+        mode?: 'checkin' | 'checkout' | 'active';
+        mountainId?: string;
+        routeName?: string;
+      }
+    | undefined;
+  VerifyIdentity: undefined;
+};
 
-// ── Common Navigation Types ───────────────────────────────────────────────────
+export type RootStackScreenProps<T extends keyof RootStackParamList> =
+  StackScreenProps<RootStackParamList, T>;
+
 export type ScreenNavigationProp<T extends keyof RootStackParamList> =
   RootStackScreenProps<T>['navigation'];
 

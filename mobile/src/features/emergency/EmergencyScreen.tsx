@@ -1,222 +1,548 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Alert, Linking, Dimensions, ScrollView } from 'react-native';
-import { useDispatch, useSelector } from 'react-redux';
-import Icon from 'react-native-vector-icons/MaterialIcons';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  Alert,
+  Linking,
+  ScrollView,
+  ActivityIndicator,
+} from 'react-native';
+import { StackScreenProps } from '@react-navigation/stack';
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import MapViewComponent from '../../shared/components/MapView';
-import { RootState, AppDispatch } from '../../shared/store';
-import { resolveSOS } from '../../shared/store/slices/emergencySlice';
-import { Colors, Typography, Spacing, BorderRadius } from '../../config/theme';
-import { Card, Button } from '../../shared/components/ui';
+import SOSButton from '../../shared/components/SOSButton';
+import { useAppDispatch, useAppSelector } from '../../shared/store';
+import {
+  clearCurrentSOS,
+  resolveSOS,
+  selectIsSOSActive,
+  updateLocation,
+} from '../../shared/store/slices/emergencySlice';
+import { locationService } from '../../shared/services/location.service';
+import { useTheme } from '../../config/ThemeContext';
+import { BorderRadius, Spacing, Typography } from '../../config/theme';
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  ScreenHeader,
+  SectionHeader,
+} from '../../shared/components/ui';
+import type { RootStackParamList } from '../../navigation/types';
 
-const { width } = Dimensions.get('window');
+type Props = StackScreenProps<RootStackParamList, 'Emergency' | 'SOS'>;
 
-const EmergencyScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
-  const dispatch = useDispatch<AppDispatch>();
-  const { currentSOS } = useSelector((state: RootState) => state.emergency);
-  const [currentStep, setCurrentStep] = useState(0);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+// Verified public Indonesian emergency shortcodes.
+const PUBLIC_EMERGENCY_LINES = [
+  { name: 'Basarnas', phone: '115', desc: 'Pencarian dan pertolongan', icon: 'shield-alert-outline' },
+  { name: 'Darurat', phone: '112', desc: 'Layanan darurat nasional', icon: 'phone-alert' },
+  { name: 'BNPB', phone: '117', desc: 'Penanggulangan bencana', icon: 'alert-octagon' },
+];
 
-  const steps = [
-    { label: 'SOS Terkirim', icon: 'check-circle', status: 'completed' },
-    { label: 'Kontak Darurat Diberitahu', icon: 'people', status: currentStep >= 1 ? 'completed' : 'pending' },
-    { label: 'Basecamp Diberitahu', icon: 'home', status: currentStep >= 2 ? 'completed' : 'pending' },
-    { label: 'SAR Dihubungi', icon: 'local-hospital', status: currentStep >= 3 ? 'completed' : 'pending' },
-  ];
+const EmergencyScreen: React.FC<Props> = ({ navigation }) => {
+  const { colors } = useTheme();
+  const dispatch = useAppDispatch();
+  const user = useAppSelector((s) => s.auth.user);
+  const isOnline = useAppSelector((s) => s.offline.isOnline);
+  const { currentSOS, lastKnownLocation, emergencyContacts: sliceContacts, isLoading } =
+    useAppSelector((s) => s.emergency);
+  const isSOSActive = useAppSelector(selectIsSOSActive);
 
-  const emergencyContacts = [
-    { name: 'Ibu Sari', phone: '081234567890', relationship: 'Ibu' },
-    { name: 'Bapak Hendra', phone: '089876543210', relationship: 'Saudara' },
-  ];
+  const [locating, setLocating] = useState(false);
+  const [locError, setLocError] = useState<string | null>(null);
 
-  const sarContacts = [
-    { name: 'BNPB', phone: '021-29827999' },
-    { name: 'Basarnas', phone: '021-65701116' },
-    { name: 'Basecamp Gede', phone: '0263221234' },
-  ];
+  const contacts =
+    user?.emergencyContacts && user.emergencyContacts.length > 0
+      ? user.emergencyContacts
+      : sliceContacts;
+
+  const refreshLocation = useCallback(async () => {
+    setLocating(true);
+    setLocError(null);
+    try {
+      const granted = await locationService.requestPermissions();
+      if (!granted) {
+        setLocError('Izin lokasi belum diberikan.');
+        return;
+      }
+      const pos = await locationService.getCurrentPosition();
+      dispatch(updateLocation(pos));
+    } catch {
+      setLocError('Koordinat GPS belum terbaca. Pastikan GPS aktif.');
+    } finally {
+      setLocating(false);
+    }
+  }, [dispatch]);
 
   useEffect(() => {
-    intervalRef.current = setInterval(() => {
-      setCurrentStep(prev => {
-        if (prev < steps.length - 1) return prev + 1;
-        if (intervalRef.current) {
-          clearInterval(intervalRef.current);
-          intervalRef.current = null;
-        }
-        return prev;
-      });
-    }, 4000);
-    return () => { if (intervalRef.current) clearInterval(intervalRef.current); };
-  }, []);
+    if (!lastKnownLocation) {
+      refreshLocation();
+    }
+  }, [lastKnownLocation, refreshLocation]);
 
-  const handleSafe = () => {
-    if (!currentSOS) return;
-    Alert.alert('Konfirmasi', 'Pastikan Anda dalam kondisi aman sebelum menyelesaikan SOS.', [
-      { text: 'Batal', style: 'cancel' },
-      { text: 'Saya Aman', style: 'destructive', onPress: () => dispatch(resolveSOS(currentSOS.id)) },
+  const callNumber = (phone: string) => {
+    Linking.openURL(`tel:${phone}`).catch(() => {
+      Alert.alert('Tidak dapat menelepon', `Hubungi nomor ${phone} secara manual.`);
+    });
+  };
+
+  const finishSOS = (title: string, message: string, confirmLabel: string) => {
+    Alert.alert(title, message, [
+      { text: 'Tetap aktif', style: 'cancel' },
+      {
+        text: confirmLabel,
+        style: 'destructive',
+        onPress: async () => {
+          if (currentSOS?.id) {
+            try {
+              await dispatch(resolveSOS(currentSOS.id)).unwrap();
+            } catch {
+              dispatch(clearCurrentSOS());
+            }
+          } else {
+            dispatch(clearCurrentSOS());
+          }
+        },
+      },
     ]);
   };
 
-  const handleCancel = () => {
-    if (!currentSOS) return;
-    Alert.alert('Batalkan SOS', 'Pastikan ini adalah alarm palsu. Status akan dicatat.', [
-      { text: 'Tetap SOS', style: 'cancel' },
-      { text: 'Batalkan', onPress: () => dispatch(resolveSOS(currentSOS.id)) },
-    ]);
-  };
+  const activeCoords = currentSOS?.location ?? lastKnownLocation;
+  const statusRank = (() => {
+    switch (currentSOS?.status) {
+      case 'activating':
+        return 0;
+      case 'sending':
+        return 1;
+      case 'sent':
+        return 2;
+      case 'acknowledged':
+      case 'resolved':
+        return 3;
+      default:
+        return 0;
+    }
+  })();
 
-  const callNumber = (phone: string) => Linking.openURL(`tel:${phone}`);
+  const timelineSteps = [
+    { label: 'Sinyal SOS dibuat di perangkat', done: isSOSActive },
+    { label: 'Mengirim koordinat GPS ke server', done: statusRank >= 1 },
+    { label: 'Diterima server darurat Jejak', done: statusRank >= 2 },
+    { label: 'Dikonfirmasi petugas / kontak', done: statusRank >= 3 },
+  ];
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <View style={styles.header}>
-        <View style={styles.sosBadge}>
-          <View style={styles.sosPulse} />
-          <Text style={styles.sosText}>SOS AKTIF</Text>
-        </View>
-        <Text style={styles.subtitle}>Status darurat sedang diproses</Text>
-      </View>
-
-      <MapViewComponent
-        centerCoordinate={{ latitude: -6.789, longitude: 106.822 }}
-        zoomLevel={13}
-        style={{ width, height: 200 }}
-        markers={[{ id: '1', coordinate: { latitude: -6.789, longitude: 106.822 }, title: 'Lokasi Anda', isSOS: true }]}
-        showUserLocation
-        showBreadcrumb={false}
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <ScreenHeader
+        title={isSOSActive ? 'SOS Aktif' : 'Panel Darurat'}
+        subtitle={
+          isOnline
+            ? 'Koneksi tersedia'
+            : 'Offline: panggilan seluler tetap bisa dicoba'
+        }
+        onBack={() => navigation.goBack()}
       />
 
-      <View style={styles.body}>
-        <Text style={styles.sectionTitle}>Status Notifikasi</Text>
-        <Card style={styles.stepsCard}>
-          {steps.map((step, idx) => {
-            const done = idx <= currentStep;
-            return (
-              <View key={idx} style={styles.stepRow}>
-                <View style={[styles.stepIcon, { backgroundColor: done ? Colors.success : Colors.border }]}>
-                  <Icon name={step.icon as any} size={16} color={done ? Colors.textInverse : Colors.textSecondary} />
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        {isSOSActive && currentSOS ? (
+          <>
+            <View
+              style={[
+                styles.activeBanner,
+                { backgroundColor: colors.sos },
+              ]}
+            >
+              <View style={styles.activeBannerRow}>
+                <Icon name="alarm-light" size={24} color="#FFFFFF" />
+                <View style={{ flex: 1 }}>
+                  <Text style={[Typography.h3, { color: '#FFFFFF' }]}>
+                    Sinyal darurat aktif
+                  </Text>
+                  <Text style={[Typography.caption, { color: '#FFFFFF', marginTop: 2 }]}>
+                    Status: {currentSOS.status}
+                  </Text>
                 </View>
-                <Text style={[styles.stepLabel, done ? styles.stepActive : styles.stepPending]}>{step.label}</Text>
-                {done ? (
-                  <Icon name="check" size={18} color={Colors.success} />
-                ) : (
-                  <View style={styles.stepDot} />
-                )}
               </View>
-            );
-          })}
-        </Card>
-
-        <Text style={styles.sectionTitle}>Kontak Darurat</Text>
-        {emergencyContacts.map((contact, idx) => (
-          <Card key={idx} style={styles.contactRow}>
-            <View style={styles.contactAvatar}>
-              <Icon name="person" size={18} color={Colors.primary} />
             </View>
-            <View style={styles.contactInfo}>
-              <Text style={styles.contactName}>{contact.name}</Text>
-              <Text style={styles.contactMeta}>{contact.relationship}</Text>
+
+            {activeCoords ? (
+              <View style={[styles.mapWrap, { borderColor: colors.border }]}>
+                <MapViewComponent
+                  centerCoordinate={{
+                    latitude: activeCoords.latitude,
+                    longitude: activeCoords.longitude,
+                  }}
+                  zoomLevel={14}
+                  style={StyleSheet.absoluteFill}
+                  markers={[
+                    {
+                      id: 'sos-point',
+                      coordinate: {
+                        latitude: activeCoords.latitude,
+                        longitude: activeCoords.longitude,
+                      },
+                      title: 'Lokasi SOS Anda',
+                      isSOS: true,
+                    },
+                  ]}
+                  showUserLocation
+                />
+              </View>
+            ) : null}
+
+            <Card style={styles.timelineCard}>
+              <Text style={[Typography.label, { color: colors.text, marginBottom: Spacing.sm }]}>
+                Status pengiriman
+              </Text>
+              {timelineSteps.map((step, idx) => (
+                <View
+                  key={step.label}
+                  style={[
+                    styles.stepRow,
+                    idx > 0 && {
+                      borderTopWidth: 1,
+                      borderTopColor: colors.borderLight,
+                    },
+                  ]}
+                >
+                  <Icon
+                    name={step.done ? 'check-circle' : 'clock-outline'}
+                    size={19}
+                    color={step.done ? colors.success : colors.textTertiary}
+                  />
+                  <Text
+                    style={[
+                      Typography.body2,
+                      {
+                        color: step.done ? colors.text : colors.textSecondary,
+                        flex: 1,
+                      },
+                    ]}
+                  >
+                    {step.label}
+                  </Text>
+                </View>
+              ))}
+            </Card>
+
+            <View style={styles.resolveRow}>
+              <Button
+                title="Saya aman"
+                icon="check-circle-outline"
+                size="lg"
+                loading={isLoading}
+                onPress={() =>
+                  finishSOS(
+                    'Konfirmasi kondisi aman',
+                    'Pastikan Anda berada di tempat aman sebelum menutup status SOS.',
+                    'Saya aman',
+                  )
+                }
+                style={{ flex: 1 }}
+              />
+              <Button
+                title="Batalkan"
+                variant="outline"
+                size="lg"
+                loading={isLoading}
+                onPress={() =>
+                  finishSOS(
+                    'Batalkan SOS',
+                    'Tandai sinyal ini sebagai alarm palsu dan hentikan eskalasi?',
+                    'Batalkan SOS',
+                  )
+                }
+              />
+            </View>
+          </>
+        ) : (
+          <Card style={styles.standbyCard}>
+            <Badge variant="destructive" icon="shield-alert-outline">
+              Mode siaga
+            </Badge>
+            <Text
+              style={[
+                Typography.h3,
+                { color: colors.text, textAlign: 'center', marginTop: Spacing.sm },
+              ]}
+            >
+              Butuh bantuan segera?
+            </Text>
+            <Text
+              style={[
+                Typography.body2,
+                {
+                  color: colors.textSecondary,
+                  textAlign: 'center',
+                  marginTop: 4,
+                  marginBottom: Spacing.lg,
+                  maxWidth: 290,
+                },
+              ]}
+            >
+              Tahan tombol SOS selama 3 detik. Anda masih memiliki 5 detik untuk
+              membatalkan sebelum koordinat dikirim.
+            </Text>
+            <SOSButton variant="pad" />
+          </Card>
+        )}
+
+        {/* Current GPS Readout */}
+        <Card style={styles.coordCard}>
+          <View style={styles.coordHeader}>
+            <View style={styles.coordTitleRow}>
+              <Icon name="crosshairs-gps" size={18} color={colors.primary} />
+              <Text style={[Typography.subtitle2, { color: colors.text }]}>
+                Koordinat terakhir
+              </Text>
             </View>
             <TouchableOpacity
-              style={styles.callBtn}
-              onPress={() => callNumber(contact.phone)}
-              activeOpacity={0.8}
+              onPress={refreshLocation}
+              disabled={locating}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 6 }}
+              accessibilityRole="button"
+              accessibilityLabel="Perbarui lokasi GPS"
             >
-              <Icon name="call" size={16} color={Colors.textInverse} />
+              {locating ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : (
+                <Text style={[Typography.buttonSmall, { color: colors.primary }]}>
+                  Perbarui
+                </Text>
+              )}
             </TouchableOpacity>
-          </Card>
-        ))}
+          </View>
+          {activeCoords ? (
+            <View style={styles.coordValues}>
+              <Text style={[Typography.mono, { color: colors.text }]}>
+                {activeCoords.latitude.toFixed(5)}, {activeCoords.longitude.toFixed(5)}
+              </Text>
+              {typeof activeCoords.altitude === 'number' ? (
+                <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+                  Ketinggian GPS: {Math.round(activeCoords.altitude)} m
+                </Text>
+              ) : null}
+            </View>
+          ) : (
+            <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+              {locError ?? 'Menunggu sinyal GPS...'}
+            </Text>
+          )}
+        </Card>
 
-        <Text style={styles.sectionTitle}>Kontak SAR</Text>
-        <View style={styles.sarGrid}>
-          {sarContacts.map((sar, idx) => (
-            <Card key={idx} style={styles.sarCard} onPress={() => callNumber(sar.phone)}>
-              <View style={styles.sarIcon}>
-                <Icon name="local-hospital" size={22} color={Colors.danger} />
-              </View>
-              <Text style={styles.sarName}>{sar.name}</Text>
-              <Text style={styles.sarPhone}>{sar.phone}</Text>
+        {/* User's Saved Emergency Contacts */}
+        <View style={styles.section}>
+          <SectionHeader
+            title="Kontak darurat Anda"
+            actionLabel="Kelola"
+            onAction={() => navigation.navigate('Main', { screen: 'Profile' })}
+          />
+          {contacts.length === 0 ? (
+            <EmptyState
+              icon="account-heart-outline"
+              title="Belum ada kontak darurat"
+              message="Simpan nomor keluarga atau kerabat di Profil agar bisa langsung dihubungi saat darurat."
+              actionLabel="Atur di Profil"
+              onAction={() => navigation.navigate('Main', { screen: 'Profile' })}
+              compact
+            />
+          ) : (
+            <Card padded={false} style={styles.contactList}>
+              {contacts.map((contact, idx) => (
+                <View
+                  key={contact.id || `${contact.phone}-${idx}`}
+                  style={[
+                    styles.contactRow,
+                    idx > 0 && {
+                      borderTopWidth: 1,
+                      borderTopColor: colors.borderLight,
+                    },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.contactIcon,
+                      { backgroundColor: colors.primaryFaded },
+                    ]}
+                  >
+                    <Icon name="account-outline" size={20} color={colors.primary} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text
+                      style={[Typography.subtitle2, { color: colors.text }]}
+                      numberOfLines={1}
+                    >
+                      {contact.name}
+                    </Text>
+                    <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+                      {[contact.relationship, contact.phone]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    style={[styles.callBtn, { backgroundColor: colors.primary }]}
+                    onPress={() => callNumber(contact.phone)}
+                    activeOpacity={0.8}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Telepon ${contact.name}`}
+                  >
+                    <Icon name="phone" size={18} color={colors.onPrimary} />
+                  </TouchableOpacity>
+                </View>
+              ))}
             </Card>
-          ))}
+          )}
         </View>
-      </View>
 
-      <View style={styles.bottomActions}>
-        <Button title="Saya Aman" icon="check-circle" onPress={handleSafe} style={styles.safeBtn} />
-        <Button title="Batalkan SOS" variant="outline" onPress={handleCancel} style={styles.cancelBtn} />
-      </View>
-    </ScrollView>
+        {/* Official Indonesian Emergency Numbers */}
+        <View style={styles.section}>
+          <SectionHeader
+            title="Layanan darurat resmi"
+            subtitle="Nomor publik Indonesia"
+          />
+          <Card padded={false} style={styles.contactList}>
+            {PUBLIC_EMERGENCY_LINES.map((item, idx) => (
+              <TouchableOpacity
+                key={item.phone}
+                style={[
+                  styles.contactRow,
+                  idx > 0 && {
+                    borderTopWidth: 1,
+                    borderTopColor: colors.borderLight,
+                  },
+                ]}
+                onPress={() => callNumber(item.phone)}
+                activeOpacity={0.75}
+                accessibilityRole="button"
+                accessibilityLabel={`Hubungi ${item.name} di nomor ${item.phone}`}
+              >
+                <View
+                  style={[
+                    styles.contactIcon,
+                    { backgroundColor: colors.dangerFaded },
+                  ]}
+                >
+                  <Icon name={item.icon} size={20} color={colors.dangerText} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[Typography.subtitle2, { color: colors.text }]}>
+                    {item.name}
+                  </Text>
+                  <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+                    {item.desc}
+                  </Text>
+                </View>
+                <View
+                  style={[
+                    styles.shortcodeBox,
+                    { backgroundColor: colors.dangerFaded, borderColor: colors.danger },
+                  ]}
+                >
+                  <Text style={[Typography.monoBold, { color: colors.dangerText }]}>
+                    {item.phone}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            ))}
+          </Card>
+        </View>
+      </ScrollView>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
-  content: { paddingBottom: Spacing.lg },
-  header: { backgroundColor: Colors.sos, padding: Spacing.lg, alignItems: 'center' },
-  sosBadge: {
+  container: { flex: 1 },
+  content: {
+    padding: Spacing.screenPadding,
+    paddingBottom: Spacing.xxl,
+    gap: Spacing.lg,
+  },
+  standbyCard: {
+    alignItems: 'center',
+    paddingVertical: Spacing.lg,
+  },
+  activeBanner: {
+    borderRadius: BorderRadius.md,
+    padding: Spacing.md,
+  },
+  activeBannerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.surface,
-    paddingHorizontal: Spacing.md,
+    gap: Spacing.ms,
+  },
+  mapWrap: {
+    height: 190,
+    borderRadius: BorderRadius.md,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  timelineCard: {},
+  stepRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.ms,
     paddingVertical: Spacing.sm,
-    borderRadius: BorderRadius.round,
+  },
+  resolveRow: {
+    flexDirection: 'row',
     gap: Spacing.sm,
   },
-  sosPulse: { width: 10, height: 10, borderRadius: 5, backgroundColor: Colors.sos },
-  sosText: { color: Colors.sos, fontWeight: '800', fontSize: 14, letterSpacing: 1 },
-  subtitle: { color: 'rgba(255,255,255,0.85)', marginTop: Spacing.sm, fontSize: 13 },
-
-  body: { padding: Spacing.screenPadding },
-  sectionTitle: { ...Typography.subtitle1, color: Colors.text, fontWeight: '800', marginTop: Spacing.md, marginBottom: Spacing.sm },
-  stepsCard: { marginBottom: Spacing.xs },
-  stepRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: Spacing.sm, gap: Spacing.md },
-  stepIcon: { width: 32, height: 32, borderRadius: 16, justifyContent: 'center', alignItems: 'center' },
-  stepLabel: { flex: 1, ...Typography.body2 },
-  stepActive: { color: Colors.text, fontWeight: '600' },
-  stepPending: { color: Colors.textTertiary },
-  stepDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.border },
-
-  contactRow: { flexDirection: 'row', alignItems: 'center', marginBottom: Spacing.sm, gap: Spacing.md },
-  contactAvatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: Colors.primaryFaded,
-    justifyContent: 'center',
+  coordCard: {
+    gap: Spacing.sm,
+  },
+  coordHeader: {
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
   },
-  contactInfo: { flex: 1 },
-  contactName: { ...Typography.subtitle2, color: Colors.text, fontWeight: '700' },
-  contactMeta: { ...Typography.caption, color: Colors.textSecondary },
-  callBtn: {
-    backgroundColor: Colors.primary,
-    padding: 10,
-    borderRadius: BorderRadius.round,
+  coordTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
   },
-
-  sarGrid: { flexDirection: 'row', gap: Spacing.sm },
-  sarCard: { flex: 1, alignItems: 'center', padding: Spacing.md },
-  sarIcon: {
+  coordValues: {
+    gap: 2,
+  },
+  section: {},
+  contactList: {
+    overflow: 'hidden',
+  },
+  contactRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: Spacing.md,
+    gap: Spacing.ms,
+    minHeight: 64,
+  },
+  contactIcon: {
     width: 40,
     height: 40,
-    borderRadius: 20,
-    backgroundColor: Colors.dangerFaded,
-    justifyContent: 'center',
+    borderRadius: BorderRadius.sm,
     alignItems: 'center',
-    marginBottom: Spacing.xs,
+    justifyContent: 'center',
+    flexShrink: 0,
   },
-  sarName: { ...Typography.caption, color: Colors.text, fontWeight: '800', marginTop: 4 },
-  sarPhone: { ...Typography.caption, color: Colors.textSecondary, marginTop: 2, fontSize: 10 },
-
-  bottomActions: {
-    flexDirection: 'row',
-    padding: Spacing.screenPadding,
-    gap: Spacing.sm,
-    backgroundColor: Colors.surface,
-    borderTopWidth: 1,
-    borderTopColor: Colors.borderLight,
+  callBtn: {
+    width: Spacing.minTap,
+    height: Spacing.minTap,
+    borderRadius: BorderRadius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  safeBtn: { flex: 1 },
-  cancelBtn: { flex: 1 },
+  shortcodeBox: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: BorderRadius.xs,
+    borderWidth: 1,
+  },
 });
 
 export default EmergencyScreen;

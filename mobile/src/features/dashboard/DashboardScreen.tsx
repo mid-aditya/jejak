@@ -1,178 +1,639 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
-import { useSelector } from 'react-redux';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  RefreshControl,
+  ActivityIndicator,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
-import { RootState } from '../../shared/store';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../config/theme';
-import { Card, SectionHeader, Avatar } from '../../shared/components/ui';
+import { useAppSelector } from '../../shared/store';
+import { selectIsSOSActive } from '../../shared/store/slices/emergencySlice';
+import { useTheme } from '../../config/ThemeContext';
+import { BorderRadius, FontStyle, Spacing, Typography } from '../../config/theme';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  DifficultyMeter,
+  EmptyState,
+  Logo,
+  SectionHeader,
+  TopoPattern,
+} from '../../shared/components/ui';
+import {
+  fetchMountains,
+  formatCoords,
+  formatElevationMdpl,
+  Mountain,
+  MOUNTAINS_CATALOG,
+} from '../../shared/data/mountains';
+import type { MainTabScreenProps } from '../../navigation/types';
 
-const QUICK_ACTIONS = [
-  { id: '1', label: 'SOS', icon: 'alarm-light', color: Colors.danger, bg: Colors.dangerFaded, route: 'Emergency' },
-  { id: '2', label: 'Check In', icon: 'map-marker-check', color: Colors.warning, bg: Colors.warningFaded, route: 'CheckInOut' },
-  { id: '3', label: 'Map', icon: 'map', color: Colors.secondary, bg: Colors.secondaryFaded, route: 'Maps' },
-];
+type Props = MainTabScreenProps<'Home'>;
 
-const RECOMMENDATIONS = [
-  { id: '1', name: 'Gunung Merbabu', match: '95%', reason: 'Level Intermediate, budget pas, cuaca cerah', difficulty: 5 },
-  { id: '2', name: 'Gunung Prau', match: '88%', reason: 'Sunrise view terbaik, cocok pemula', difficulty: 3 },
-  { id: '3', name: 'Gunung Lawu', match: '82%', reason: 'Jalur landai, banyak air, trek sepi', difficulty: 4 },
-];
-
-const DashboardScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
-  const { user } = useSelector((state: RootState) => state.auth);
+const DashboardScreen: React.FC<Props> = ({ navigation }) => {
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const [hasActiveTrip] = useState(true);
-  const [weatherAlert] = useState<{ type: 'red' | 'yellow' | 'green'; msg: string }>({
-    type: 'yellow',
-    msg: 'Kabut tebal terpantau di Gede-Pangrango. Hati-hati.',
-  });
+  const user = useAppSelector((s) => s.auth.user);
+  const { activeTrip, status: checkInStatus, breadcrumbTrail } = useAppSelector(
+    (s) => s.emergency.checkInState,
+  );
+  const emergencyContactsCount = user?.emergencyContacts?.length ?? 0;
+  const isSOSActive = useAppSelector(selectIsSOSActive);
 
-  const weatherColors = {
-    red: { bg: Colors.dangerFaded, fg: Colors.danger },
-    yellow: { bg: Colors.warningFaded, fg: Colors.warning },
-    green: { bg: Colors.successFaded, fg: Colors.success },
-  }[weatherAlert.type];
+  const [mountains, setMountains] = useState<Mountain[]>(MOUNTAINS_CATALOG);
+  const [dataSource, setDataSource] = useState<'api' | 'catalog'>('catalog');
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const firstName = user?.fullName?.split(' ')[0] || 'Pendaki';
+  const loadData = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
+    try {
+      const result = await fetchMountains();
+      setMountains(result.mountains);
+      setDataSource(result.source);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadData(false);
+  }, [loadData]);
+
+  const firstName = user?.fullName?.trim().split(/\s+/)[0] || 'Pendaki';
+  const hasActiveTrip = Boolean(activeTrip) && checkInStatus !== 'idle';
+  const isOverdue = checkInStatus === 'overdue';
+  const featured = mountains[0];
+  const directorySlice = mountains.slice(1, 5);
 
   return (
-    <View style={styles.container}>
-      {/* Header */}
-      <View style={[styles.header, { paddingTop: insets.top + Spacing.sm }]}>
-        <View style={styles.greeting}>
-          <Text style={styles.greetingTitle}>Hai, {firstName}!</Text>
-          <Text style={styles.greetingSubtitle}>Siap berpetualang hari ini?</Text>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <View
+        style={[
+          styles.header,
+          {
+            paddingTop: insets.top + Spacing.ms,
+            backgroundColor: colors.surface,
+            borderBottomColor: colors.borderLight,
+          },
+        ]}
+      >
+        <View style={styles.headerLeft}>
+          <Logo variant="auto" size={32} showWordmark={false} />
+          <View style={styles.greetingWrap}>
+            <Text
+              style={[Typography.h4, { color: colors.text }]}
+              numberOfLines={1}
+            >
+              Hai, {firstName}!
+            </Text>
+            <Text
+              style={[Typography.caption, { color: colors.textSecondary }]}
+              numberOfLines={1}
+            >
+              {hasActiveTrip
+                ? `Sedang tercatat di ${activeTrip?.mountainName}`
+                : 'Belum ada pendakian aktif'}
+            </Text>
+          </View>
         </View>
+
         <TouchableOpacity
           onPress={() => navigation.navigate('Profile')}
-          style={styles.profileBtn}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          style={styles.avatarBtn}
+          activeOpacity={0.75}
+          accessibilityRole="button"
+          accessibilityLabel="Buka profil"
         >
-          <Avatar name={user?.fullName || 'Pendaki'} uri={user?.avatar} size={42} />
+          <Avatar
+            name={user?.fullName || 'Pendaki'}
+            uri={user?.avatar}
+            size={40}
+          />
         </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        {/* Active trip — hero */}
-        {hasActiveTrip && (
-          <TouchableOpacity
-            style={styles.hero}
-            activeOpacity={0.92}
-            onPress={() => navigation.navigate('GPSTracker')}
-          >
-            <View style={styles.heroOrbA} />
-            <View style={styles.heroOrbB} />
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => loadData(true)}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
+        }
+      >
+        {/* Focal Point: Topographic Expedition Plate */}
+        <View style={[styles.heroPlate, { backgroundColor: colors.heroBg }]}>
+          <TopoPattern stroke={colors.heroMuted} opacity={0.18} />
 
-            <View style={styles.heroTopRow}>
-              <View style={styles.heroLabelRow}>
-                <Icon name="terrain" size={18} color="#BBF7D0" />
-                <Text style={styles.heroLabel}>Pendakian Aktif</Text>
-              </View>
-              <View style={styles.liveBadge}>
-                <View style={styles.liveDot} />
-                <Text style={styles.liveText}>LIVE</Text>
-              </View>
-            </View>
-
-            <Text style={styles.heroMountain}>Gunung Gede — Cibodas</Text>
-
-            <View style={styles.progressTrack}>
-              <View style={styles.progressFill} />
-            </View>
-            <View style={styles.heroMetaRow}>
-              <Text style={styles.heroMeta}>3.2 / 8.5 km</Text>
-              <Text style={styles.heroMeta}>2j 15m · 1.840 mdp</Text>
-            </View>
-
-            <View style={styles.heroActions}>
-              <TouchableOpacity style={styles.heroActionBtn}>
-                <Icon name="pause" size={16} color={Colors.textInverse} />
-                <Text style={styles.heroActionText}>Jeda</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.heroActionBtn}>
-                <Icon name="flag" size={16} color={Colors.textInverse} />
-                <Text style={styles.heroActionText}>Selesai</Text>
-              </TouchableOpacity>
-            </View>
-          </TouchableOpacity>
-        )}
-
-        {/* Weather banner */}
-        {weatherAlert && (
-          <View style={[styles.weatherBanner, { backgroundColor: weatherColors.bg }]}>
-            <Icon name="alert" size={20} color={weatherColors.fg} />
-            <Text style={[styles.weatherText, { color: weatherColors.fg }]}>
-              {weatherAlert.msg}
+          <View style={styles.heroTopRow}>
+            <Text style={[Typography.monoSm, { color: colors.heroMuted }]}>
+              {hasActiveTrip ? 'LOG PENDAKIAN' : 'JEJAK · IDN'}
             </Text>
-          </View>
-        )}
-
-        {/* Quick actions */}
-        <View style={styles.section}>
-          <SectionHeader title="Aksi Cepat" />
-          <View style={styles.actionsGrid}>
-            {QUICK_ACTIONS.map(action => (
-              <TouchableOpacity
-                key={action.id}
-                style={styles.actionCard}
-                onPress={() => navigation.navigate(action.route)}
-                activeOpacity={0.7}
+            {hasActiveTrip ? (
+              <View
+                style={[
+                  styles.statusChip,
+                  {
+                    backgroundColor: isOverdue
+                      ? colors.sos
+                      : colors.heroSurface,
+                    borderColor: isOverdue
+                      ? colors.sos
+                      : colors.heroSurfaceBorder,
+                  },
+                ]}
               >
-                <View style={[styles.actionIcon, { backgroundColor: action.bg }]}>
-                  <Icon name={action.icon as any} size={22} color={action.color} />
+                <View
+                  style={[
+                    styles.statusDot,
+                    {
+                      backgroundColor: isOverdue ? '#FFFFFF' : '#5EC29D',
+                    },
+                  ]}
+                />
+                <Text style={[styles.statusChipText, { color: colors.heroText }]}>
+                  {isOverdue ? 'Terlambat' : 'Aktif'}
+                </Text>
+              </View>
+            ) : (
+              <View
+                style={[
+                  styles.statusChip,
+                  {
+                    backgroundColor: colors.heroSurface,
+                    borderColor: colors.heroSurfaceBorder,
+                  },
+                ]}
+              >
+                <Text style={[styles.statusChipText, { color: colors.heroMuted }]}>
+                  Siaga
+                </Text>
+              </View>
+            )}
+          </View>
+
+          {hasActiveTrip && activeTrip ? (
+            <>
+              <Text
+                style={[
+                  Typography.h2,
+                  { color: colors.heroText, marginTop: Spacing.ms },
+                ]}
+              >
+                {activeTrip.mountainName}
+              </Text>
+              <Text
+                style={[
+                  Typography.body2,
+                  { color: colors.heroMuted, marginTop: 2 },
+                ]}
+              >
+                {activeTrip.route || 'Jalur utama'}
+              </Text>
+
+              <View
+                style={[
+                  styles.heroMetaBar,
+                  { borderTopColor: colors.heroSurfaceBorder },
+                ]}
+              >
+                <View style={styles.heroMetaItem}>
+                  <Text style={[Typography.caption, { color: colors.heroMuted }]}>
+                    Estimasi kembali
+                  </Text>
+                  <Text style={[styles.heroMetaValue, { color: colors.heroText }]}>
+                    {activeTrip.estimatedReturnTime || '-'}
+                  </Text>
                 </View>
-                <Text style={styles.actionLabel}>{action.label}</Text>
-              </TouchableOpacity>
-            ))}
+                <View
+                  style={[
+                    styles.heroMetaDivider,
+                    { backgroundColor: colors.heroSurfaceBorder },
+                  ]}
+                />
+                <View style={styles.heroMetaItem}>
+                  <Text style={[Typography.caption, { color: colors.heroMuted }]}>
+                    Titik GPS tercatat
+                  </Text>
+                  <Text style={[styles.heroMetaValue, { color: colors.heroText }]}>
+                    {breadcrumbTrail.length} titik
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.heroActions}>
+                <Button
+                  title="Check-Out / Detail"
+                  variant="hero"
+                  icon="map-marker-check-outline"
+                  onPress={() =>
+                    navigation.navigate('CheckInOut', { mode: 'active' })
+                  }
+                  style={styles.heroBtnPrimary}
+                />
+                <Button
+                  title="Darurat"
+                  variant="heroOutline"
+                  icon="alarm-light-outline"
+                  onPress={() => navigation.navigate('Emergency')}
+                />
+              </View>
+            </>
+          ) : (
+            <>
+              <Text
+                style={[
+                  Typography.h2,
+                  { color: colors.heroText, marginTop: Spacing.ms },
+                ]}
+              >
+                Catat rencana sebelum naik
+              </Text>
+              <Text
+                style={[
+                  Typography.body2,
+                  {
+                    color: colors.heroMuted,
+                    marginTop: 6,
+                    maxWidth: 310,
+                  },
+                ]}
+              >
+                Aktifkan check-in dengan estimasi waktu turun agar kontak darurat
+                Anda dapat dihubungi bila terlambat.
+              </Text>
+
+              <View style={styles.heroActions}>
+                <Button
+                  title="Mulai Check-In"
+                  variant="hero"
+                  icon="map-marker-check"
+                  onPress={() =>
+                    navigation.navigate('CheckInOut', { mode: 'checkin' })
+                  }
+                  style={styles.heroBtnPrimary}
+                />
+                <Button
+                  title="Buka Peta"
+                  variant="heroOutline"
+                  icon="map-outline"
+                  onPress={() => navigation.navigate('Maps')}
+                />
+              </View>
+            </>
+          )}
+        </View>
+
+        {/* Asymmetric Safety & Utility Strip */}
+        <View style={styles.safetyBlock}>
+          <TouchableOpacity
+            style={[
+              styles.sosBanner,
+              {
+                backgroundColor: isSOSActive ? colors.sos : colors.dangerFaded,
+                borderColor: colors.sos,
+              },
+            ]}
+            activeOpacity={0.8}
+            onPress={() => navigation.navigate('Emergency')}
+            accessibilityRole="button"
+            accessibilityLabel={
+              isSOSActive
+                ? 'SOS sedang aktif, buka panel darurat'
+                : 'Buka panel siaga dan SOS darurat'
+            }
+          >
+            <View
+              style={[
+                styles.sosIconBox,
+                {
+                  backgroundColor: isSOSActive
+                    ? 'rgba(255,255,255,0.18)'
+                    : colors.sos,
+                },
+              ]}
+            >
+              <Icon name="alarm-light" size={22} color="#FFFFFF" />
+            </View>
+            <View style={styles.sosBannerText}>
+              <Text
+                style={[
+                  Typography.subtitle1,
+                  { color: isSOSActive ? '#FFFFFF' : colors.dangerText },
+                ]}
+              >
+                {isSOSActive ? 'SOS sedang aktif' : 'Panel siaga & SOS'}
+              </Text>
+              <Text
+                style={[
+                  Typography.caption,
+                  { color: isSOSActive ? '#FFFFFF' : colors.dangerText, marginTop: 1 },
+                ]}
+              >
+                {isSOSActive
+                  ? 'Ketuk untuk lihat status atau akhiri sinyal darurat'
+                  : 'Kirim koordinat darurat atau hubungi Basarnas 115'}
+              </Text>
+            </View>
+            <Icon
+              name="chevron-right"
+              size={22}
+              color={isSOSActive ? '#FFFFFF' : colors.dangerText}
+            />
+          </TouchableOpacity>
+
+          <View style={styles.utilityRow}>
+            <Card
+              style={styles.utilityCard}
+              onPress={() =>
+                navigation.navigate('CheckInOut', {
+                  mode: hasActiveTrip ? 'active' : 'checkin',
+                })
+              }
+              accessibilityLabel="Check-In dan Check-Out pendakian"
+            >
+              <View
+                style={[
+                  styles.utilityIcon,
+                  { backgroundColor: colors.secondaryFaded },
+                ]}
+              >
+                <Icon
+                  name="flag-outline"
+                  size={19}
+                  color={colors.secondary}
+                />
+              </View>
+              <Text style={[Typography.subtitle2, { color: colors.text }]}>
+                Check-In / Out
+              </Text>
+              <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+                {hasActiveTrip ? '1 perjalanan aktif' : 'Catat keberangkatan'}
+              </Text>
+            </Card>
+
+            <Card
+              style={styles.utilityCard}
+              onPress={() => navigation.navigate('Profile')}
+              accessibilityLabel="Kelola kontak darurat di profil"
+            >
+              <View
+                style={[
+                  styles.utilityIcon,
+                  {
+                    backgroundColor:
+                      emergencyContactsCount === 0
+                        ? colors.accentFaded
+                        : colors.primaryFaded,
+                  },
+                ]}
+              >
+                <Icon
+                  name="phone-alert"
+                  size={19}
+                  color={
+                    emergencyContactsCount === 0
+                      ? colors.accentText
+                      : colors.primary
+                  }
+                />
+              </View>
+              <Text style={[Typography.subtitle2, { color: colors.text }]}>
+                Kontak darurat
+              </Text>
+              <Text
+                style={[
+                  Typography.caption,
+                  {
+                    color:
+                      emergencyContactsCount === 0
+                        ? colors.accentText
+                        : colors.textSecondary,
+                  },
+                ]}
+              >
+                {emergencyContactsCount === 0
+                  ? 'Belum diisi'
+                  : `${emergencyContactsCount} kontak tersimpan`}
+              </Text>
+            </Card>
           </View>
         </View>
 
-        {/* Recommendations */}
+        {/* Mountain Directory: Featured + Compact Index */}
         <View style={styles.section}>
           <SectionHeader
-            title="Rekomendasi Gunung"
-            actionLabel="Lihat semua"
+            title="Direktori gunung"
+            subtitle={
+              dataSource === 'api'
+                ? `${mountains.length} gunung dari server`
+                : 'Katalog referensi lokal (offline)'
+            }
+            actionLabel="Lihat peta"
             onAction={() => navigation.navigate('Maps')}
           />
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.recommendScroll}
-          >
-            {RECOMMENDATIONS.map(rec => (
-              <TouchableOpacity
-                key={rec.id}
-                style={styles.recommendCard}
-                onPress={() => navigation.navigate('MountainDetail', { mountain: rec })}
-                activeOpacity={0.85}
+
+          {loading && mountains.length === 0 ? (
+            <Card style={styles.loadingCard}>
+              <ActivityIndicator size="small" color={colors.primary} />
+              <Text
+                style={[
+                  Typography.body2,
+                  { color: colors.textSecondary, marginLeft: Spacing.sm },
+                ]}
               >
-                <View style={styles.recommendImage}>
-                  <Icon name="image-filter-hdr" size={40} color="rgba(255,255,255,0.85)" />
-                </View>
-                <View style={styles.matchBadge}>
-                  <Text style={styles.matchText}>{rec.match}</Text>
-                </View>
-                <View style={styles.recommendBody}>
-                  <Text style={styles.recommendName}>{rec.name}</Text>
-                  <View style={styles.difficultyRow}>
-                    {[1, 2, 3, 4, 5].map(i => (
-                      <View
-                        key={i}
-                        style={[
-                          styles.difficultyDot,
-                          { backgroundColor: i <= rec.difficulty ? Colors.primary : Colors.border },
-                        ]}
-                      />
-                    ))}
+                Memuat daftar gunung...
+              </Text>
+            </Card>
+          ) : featured ? (
+            <>
+              <Card
+                padded={false}
+                style={styles.featuredCard}
+                onPress={() =>
+                  navigation.navigate('MountainDetail', { mountain: featured })
+                }
+                accessibilityLabel={`Lihat detail ${featured.name}`}
+              >
+                <View
+                  style={[
+                    styles.featuredBanner,
+                    { backgroundColor: colors.primaryFaded },
+                  ]}
+                >
+                  <TopoPattern
+                    stroke={colors.primary}
+                    opacity={0.18}
+                    variant="compact"
+                  />
+                  <View style={styles.featuredBannerTop}>
+                    <DifficultyMeter level={featured.difficulty} variant="badge" />
+                    <Text style={[Typography.monoSm, { color: colors.textSecondary }]}>
+                      {formatCoords(featured.lat, featured.lng)}
+                    </Text>
                   </View>
-                  <Text style={styles.recommendReason} numberOfLines={2}>
-                    {rec.reason}
-                  </Text>
+                  <View style={styles.featuredElevRow}>
+                    <Text style={[Typography.elevationLg, { color: colors.primary }]}>
+                      {featured.elevation.toLocaleString('id-ID')}
+                    </Text>
+                    <Text
+                      style={[
+                        Typography.caption,
+                        { color: colors.primary, marginBottom: 4 },
+                      ]}
+                    >
+                      mdpl
+                    </Text>
+                  </View>
                 </View>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
+
+                <View style={styles.featuredBody}>
+                  <View style={styles.featuredTitleRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[Typography.h3, { color: colors.text }]}>
+                        {featured.name}
+                      </Text>
+                      <Text
+                        style={[
+                          Typography.caption,
+                          { color: colors.textSecondary, marginTop: 2 },
+                        ]}
+                      >
+                        {featured.region} · {featured.routes.length} rute ·{' '}
+                        {featured.basecamps.length} basecamp
+                      </Text>
+                    </View>
+                    <Icon
+                      name="chevron-right"
+                      size={22}
+                      color={colors.textSecondary}
+                    />
+                  </View>
+                  {featured.summary ? (
+                    <Text
+                      style={[
+                        Typography.body2,
+                        { color: colors.textSecondary, marginTop: Spacing.sm },
+                      ]}
+                      numberOfLines={2}
+                    >
+                      {featured.summary}
+                    </Text>
+                  ) : null}
+                </View>
+              </Card>
+
+              <Card padded={false} style={styles.indexList}>
+                {directorySlice.map((m, idx) => (
+                  <TouchableOpacity
+                    key={m.id}
+                    style={[
+                      styles.indexRow,
+                      idx > 0 && {
+                        borderTopWidth: 1,
+                        borderTopColor: colors.borderLight,
+                      },
+                    ]}
+                    activeOpacity={0.75}
+                    onPress={() =>
+                      navigation.navigate('MountainDetail', { mountain: m })
+                    }
+                    accessibilityRole="button"
+                    accessibilityLabel={`${m.name}, ${formatElevationMdpl(m.elevation)}`}
+                  >
+                    <View style={styles.indexInfo}>
+                      <Text
+                        style={[Typography.subtitle1, { color: colors.text }]}
+                        numberOfLines={1}
+                      >
+                        {m.name}
+                      </Text>
+                      <Text
+                        style={[
+                          Typography.caption,
+                          { color: colors.textSecondary, marginTop: 2 },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {m.region} · {m.basecamps.length} basecamp
+                      </Text>
+                    </View>
+                    <View style={styles.indexRight}>
+                      <Text style={[styles.indexElev, { color: colors.text }]}>
+                        {m.elevation.toLocaleString('id-ID')}
+                      </Text>
+                      <Text style={[Typography.monoSm, { color: colors.textTertiary }]}>
+                        mdpl · {m.difficulty}/10
+                      </Text>
+                    </View>
+                    <Icon
+                      name="chevron-right"
+                      size={18}
+                      color={colors.textTertiary}
+                    />
+                  </TouchableOpacity>
+                ))}
+              </Card>
+            </>
+          ) : (
+            <EmptyState
+              icon="terrain"
+              title="Daftar gunung kosong"
+              message="Belum ada data gunung yang tersedia untuk ditampilkan."
+              actionLabel="Muat ulang"
+              onAction={() => loadData(false)}
+            />
+          )}
+        </View>
+
+        {/* Quick link to Community & Marketplace */}
+        <View style={styles.section}>
+          <SectionHeader title="Ruang pendaki" />
+          <View style={styles.utilityRow}>
+            <Card
+              style={styles.spaceCard}
+              onPress={() => navigation.navigate('Community')}
+            >
+              <View style={styles.spaceTop}>
+                <Icon name="forum-outline" size={20} color={colors.primary} />
+                <Badge variant="primary">Forum</Badge>
+              </View>
+              <Text style={[Typography.subtitle2, { color: colors.text }]}>
+                Komunitas
+              </Text>
+              <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+                Diskusi jalur dan catatan perjalanan
+              </Text>
+            </Card>
+
+            <Card
+              style={styles.spaceCard}
+              onPress={() => navigation.navigate('Marketplace')}
+            >
+              <View style={styles.spaceTop}>
+                <Icon name="storefront-outline" size={20} color={colors.primary} />
+                <Badge variant="secondary">Gear</Badge>
+              </View>
+              <Text style={[Typography.subtitle2, { color: colors.text }]}>
+                Jual Beli
+              </Text>
+              <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+                Perlengkapan outdoor baru dan bekas
+              </Text>
+            </Card>
+          </View>
         </View>
       </ScrollView>
     </View>
@@ -180,173 +641,215 @@ const DashboardScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
-
+  container: { flex: 1 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.surface,
+    justifyContent: 'space-between',
     paddingHorizontal: Spacing.screenPadding,
-    paddingBottom: Spacing.md,
+    paddingBottom: Spacing.ms,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.borderLight,
+    gap: Spacing.sm,
   },
-  greeting: { flex: 1 },
-  greetingTitle: { ...Typography.h3, color: Colors.text, fontWeight: '800' },
-  greetingSubtitle: { ...Typography.caption, color: Colors.textSecondary, marginTop: 2 },
-  profileBtn: { padding: 2 },
-
-  content: { paddingBottom: Spacing.xxl },
-
-  hero: {
-    marginHorizontal: Spacing.screenPadding,
-    marginTop: Spacing.md,
-    backgroundColor: Colors.primaryDark,
-    borderRadius: BorderRadius.xl,
-    padding: Spacing.md + 2,
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.ms,
+    flex: 1,
+    minWidth: 0,
+  },
+  greetingWrap: {
+    flex: 1,
+    minWidth: 0,
+  },
+  avatarBtn: {
+    width: Spacing.minTap,
+    height: Spacing.minTap,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  content: {
+    paddingHorizontal: Spacing.screenPadding,
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.xxl,
+  },
+  heroPlate: {
+    borderRadius: BorderRadius.lg,
+    padding: Spacing.lg,
     overflow: 'hidden',
-    ...Shadows.lg,
-  },
-  heroOrbA: {
-    position: 'absolute',
-    top: -40,
-    right: -30,
-    width: 140,
-    height: 140,
-    borderRadius: 70,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-  },
-  heroOrbB: {
-    position: 'absolute',
-    bottom: -50,
-    left: -20,
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    backgroundColor: 'rgba(255,255,255,0.04)',
   },
   heroTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: Spacing.xs,
   },
-  heroLabelRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
-  heroLabel: { color: '#DCFCE7', fontWeight: '700', fontSize: 14, letterSpacing: 0.2 },
-  liveBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.18)',
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 3,
-    borderRadius: BorderRadius.round,
-    gap: 4,
-  },
-  liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: Colors.successLight },
-  liveText: { color: Colors.textInverse, fontWeight: '700', fontSize: 10, letterSpacing: 1 },
-  heroMountain: { color: Colors.textInverse, fontSize: 20, fontWeight: '800', marginTop: 2, marginBottom: Spacing.md },
-  progressTrack: { height: 6, backgroundColor: 'rgba(255,255,255,0.25)', borderRadius: 3, overflow: 'hidden' },
-  progressFill: { width: '38%', height: '100%', backgroundColor: Colors.textInverse, borderRadius: 3 },
-  heroMetaRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: Spacing.sm,
-  },
-  heroMeta: { color: 'rgba(255,255,255,0.85)', fontSize: 12, fontWeight: '600' },
-  heroActions: { flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.md },
-  heroActionBtn: {
+  statusChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    backgroundColor: 'rgba(255,255,255,0.16)',
-    borderRadius: BorderRadius.sm,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: BorderRadius.xs,
+    borderWidth: 1,
   },
-  heroActionText: { color: Colors.textInverse, fontSize: 13, fontWeight: '600' },
-
-  weatherBanner: {
+  statusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  statusChipText: {
+    ...FontStyle.semiBold,
+    fontSize: 11,
+    lineHeight: 14,
+  },
+  heroMetaBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: Spacing.md,
-    marginHorizontal: Spacing.screenPadding,
+    borderTopWidth: 1,
     marginTop: Spacing.md,
-    borderRadius: BorderRadius.md,
-    gap: Spacing.sm,
-  },
-  weatherText: { flex: 1, fontSize: 13, fontWeight: '600' },
-
-  section: { marginTop: Spacing.lg, paddingHorizontal: Spacing.screenPadding },
-
-  actionsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    rowGap: Spacing.sm,
-  },
-  actionCard: {
-    flexBasis: '31.5%',
-    backgroundColor: Colors.surface,
-    borderRadius: BorderRadius.md,
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-    paddingVertical: Spacing.md,
-    alignItems: 'center',
-    gap: Spacing.sm,
-    ...Shadows.sm,
-  },
-  actionIcon: {
-    width: 46,
-    height: 46,
-    borderRadius: BorderRadius.md,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  actionLabel: { ...Typography.caption, color: Colors.text, fontWeight: '700' },
-
-  recommendScroll: { paddingRight: Spacing.md, gap: Spacing.md },
-  recommendCard: {
-    width: 200,
-    backgroundColor: Colors.surface,
-    borderRadius: BorderRadius.lg,
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-    overflow: 'hidden',
-    ...Shadows.md,
-  },
-  recommendImage: {
-    height: 104,
-    backgroundColor: Colors.primaryLight,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  matchBadge: {
-    position: 'absolute',
-    top: Spacing.sm,
-    right: Spacing.sm,
-    backgroundColor: Colors.primary,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 3,
-    borderRadius: BorderRadius.round,
-  },
-  matchText: { color: Colors.textInverse, fontSize: 11, fontWeight: '800' },
-  recommendBody: { padding: Spacing.md },
-  recommendName: { ...Typography.subtitle2, color: Colors.text, fontWeight: '800' },
-  difficultyRow: { flexDirection: 'row', gap: 3, marginTop: 6 },
-  difficultyDot: { width: 14, height: 4, borderRadius: 2 },
-  recommendReason: { ...Typography.caption, color: Colors.textSecondary, marginTop: 6, lineHeight: 16 },
-
-  postsCard: { overflow: 'hidden' },
-  postRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: Spacing.md,
+    paddingTop: Spacing.ms,
     gap: Spacing.md,
   },
-  postRowBorder: { borderTopWidth: 1, borderTopColor: Colors.borderLight },
-  postInfo: { flex: 1 },
-  postTitle: { ...Typography.subtitle2, color: Colors.text, fontWeight: '700' },
-  postMeta: { ...Typography.caption, color: Colors.textSecondary, marginTop: 2 },
+  heroMetaItem: {
+    flex: 1,
+  },
+  heroMetaDivider: {
+    width: 1,
+    height: 28,
+  },
+  heroMetaValue: {
+    ...FontStyle.bold,
+    fontSize: 15,
+    lineHeight: 20,
+    marginTop: 2,
+    fontVariant: ['tabular-nums'],
+  },
+  heroActions: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    marginTop: Spacing.lg,
+    flexWrap: 'wrap',
+  },
+  heroBtnPrimary: {
+    flex: 1,
+    minWidth: 150,
+  },
+  safetyBlock: {
+    marginTop: Spacing.md,
+    gap: Spacing.ms,
+  },
+  sosBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: Spacing.ms,
+    borderRadius: BorderRadius.md,
+    borderWidth: 1,
+    gap: Spacing.ms,
+    minHeight: 68,
+  },
+  sosIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: BorderRadius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  sosBannerText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  utilityRow: {
+    flexDirection: 'row',
+    gap: Spacing.ms,
+  },
+  utilityCard: {
+    flex: 1,
+    gap: 4,
+    padding: Spacing.ms,
+  },
+  utilityIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: BorderRadius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  section: {
+    marginTop: Spacing.sectionGap,
+  },
+  loadingCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: Spacing.lg,
+  },
+  featuredCard: {
+    overflow: 'hidden',
+  },
+  featuredBanner: {
+    padding: Spacing.md,
+    minHeight: 102,
+    justifyContent: 'space-between',
+    overflow: 'hidden',
+  },
+  featuredBannerTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+  },
+  featuredElevRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 5,
+    marginTop: Spacing.ms,
+  },
+  featuredBody: {
+    padding: Spacing.md,
+  },
+  featuredTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  indexList: {
+    marginTop: Spacing.ms,
+    overflow: 'hidden',
+  },
+  indexRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.ms,
+    minHeight: 62,
+    gap: Spacing.sm,
+  },
+  indexInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
+  indexRight: {
+    alignItems: 'flex-end',
+  },
+  indexElev: {
+    ...FontStyle.displayNum,
+    fontSize: 20,
+    lineHeight: 22,
+    fontVariant: ['tabular-nums'],
+  },
+  spaceCard: {
+    flex: 1,
+    padding: Spacing.ms,
+    gap: 4,
+  },
+  spaceTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+  },
 });
 
 export default DashboardScreen;

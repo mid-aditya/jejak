@@ -1,315 +1,623 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, TextInput, Alert, ScrollView, Dimensions } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialIcons';
+import React, { useMemo, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  Alert,
+  ScrollView,
+  KeyboardAvoidingView,
+  Platform,
+  Share,
+} from 'react-native';
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import MapViewComponent from '../../shared/components/MapView';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../config/theme';
-import { Card, Button, StatCard, SectionHeader } from '../../shared/components/ui';
+import { useAppDispatch, useAppSelector } from '../../shared/store';
+import {
+  clearCheckInState,
+  setActiveTrip,
+} from '../../shared/store/slices/emergencySlice';
+import { useTheme } from '../../config/ThemeContext';
+import { BorderRadius, Spacing, Typography } from '../../config/theme';
+import {
+  Badge,
+  BottomSheetModal,
+  Button,
+  Card,
+  Chip,
+  Input,
+  ScreenHeader,
+  SearchBar,
+  SectionHeader,
+  StatCard,
+} from '../../shared/components/ui';
+import {
+  formatElevationMdpl,
+  getMountainById,
+  MOUNTAINS_CATALOG,
+} from '../../shared/data/mountains';
+import { formatDateTime } from '../../shared/utils/formatters';
+import type { RootStackScreenProps } from '../../navigation/types';
 
-const { width } = Dimensions.get('window');
-const MAP_WIDTH = width - Spacing.screenPadding * 2;
+type Props = RootStackScreenProps<'CheckInOut'>;
 
-const ACTIVE_TRIPS = [
-  { id: '1', mountain: 'Gunung Gede - Cibodas', date: '15 Mar 2024', duration: '8 jam' },
-  { id: '2', mountain: 'Gunung Merbabu - Selo', date: '20 Mar 2024', duration: '12 jam' },
-];
+const ETA_PRESETS = ['Hari ini 17:00', 'Besok 10:00', 'Besok 16:00', '2 hari lagi 14:00'];
 
-const CheckInOutScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
-  const [mode, setMode] = useState<'checkin' | 'checkout' | 'active' | 'overdue'>('checkin');
-  const [selectedTrip, setSelectedTrip] = useState(ACTIVE_TRIPS[0].id);
-  const [estimatedReturn, setEstimatedReturn] = useState('16:00');
-  const [trackingDuration] = useState('2j 15m');
-  const [distance] = useState('3.2 km');
-  const [elevationGain] = useState('450 m');
-  const [avgSpeed] = useState('1.2 km/j');
+const CheckInOutScreen: React.FC<Props> = ({ navigation, route }) => {
+  const { colors } = useTheme();
+  const dispatch = useAppDispatch();
+  const { activeTrip, status: checkInStatus, breadcrumbTrail } = useAppSelector(
+    (s) => s.emergency.checkInState,
+  );
 
-  const handleCheckIn = () => {
-    Alert.alert('Mulai Pendakian', 'Pastikan semua peralatan lengkap dan kontak darurat sudah terisi.', [
-      { text: 'Batal', style: 'cancel' },
-      { text: 'Mulai', onPress: () => setMode('active') },
-    ]);
+  const hasActive = Boolean(activeTrip) && checkInStatus !== 'idle';
+  const initialMode =
+    route.params?.mode === 'checkout' && hasActive
+      ? 'checkout'
+      : hasActive
+        ? 'active'
+        : 'checkin';
+
+  const [mode, setMode] = useState<'checkin' | 'active' | 'checkout'>(initialMode);
+  const [selectedMountainId, setSelectedMountainId] = useState<string>(
+    route.params?.mountainId ?? MOUNTAINS_CATALOG[0].id,
+  );
+  const selectedMountain = useMemo(
+    () => getMountainById(selectedMountainId) ?? MOUNTAINS_CATALOG[0],
+    [selectedMountainId],
+  );
+  const [selectedRoute, setSelectedRoute] = useState<string>(
+    route.params?.routeName ?? selectedMountain.routes[0]?.name ?? 'Jalur utama',
+  );
+  const [estimatedReturn, setEstimatedReturn] = useState<string>('Hari ini 17:00');
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerQuery, setPickerQuery] = useState('');
+
+  const filteredMountains = useMemo(() => {
+    const q = pickerQuery.trim().toLowerCase();
+    if (!q) return MOUNTAINS_CATALOG;
+    return MOUNTAINS_CATALOG.filter(
+      (m) =>
+        m.name.toLowerCase().includes(q) ||
+        m.region.toLowerCase().includes(q),
+    );
+  }, [pickerQuery]);
+
+  const handleSelectMountain = (id: string) => {
+    setSelectedMountainId(id);
+    const m = getMountainById(id);
+    if (m?.routes[0]) {
+      setSelectedRoute(m.routes[0].name);
+    }
+    setPickerOpen(false);
+    setPickerQuery('');
   };
 
-  const handleCheckOut = () => {
-    Alert.alert('Selesai Pendakian', 'Konfirmasi bahwa Anda telah kembali dengan selamat.', [
-      { text: 'Batal', style: 'cancel' },
-      { text: 'Selesai', onPress: () => {
-        Alert.alert('Check-out Berhasil', 'Trip summary telah disimpan.');
-        navigation.goBack();
-      } },
-    ]);
+  const handleStartCheckIn = () => {
+    if (!estimatedReturn.trim()) {
+      Alert.alert('Estimasi kosong', 'Isi estimasi waktu kembali terlebih dahulu.');
+      return;
+    }
+    Alert.alert(
+      'Mulai pendakian',
+      `Catat check-in untuk ${selectedMountain.name} (${selectedRoute}) dengan estimasi kembali ${estimatedReturn.trim()}?`,
+      [
+        { text: 'Batal', style: 'cancel' },
+        {
+          text: 'Mulai',
+          onPress: () => {
+            dispatch(
+              setActiveTrip({
+                id: `trip-${Date.now()}`,
+                mountainId: selectedMountain.id,
+                mountainName: selectedMountain.name,
+                route: selectedRoute,
+                startTime: new Date().toISOString(),
+                estimatedReturnTime: estimatedReturn.trim(),
+                checkInTime: new Date().toISOString(),
+                status: 'active',
+                isShared: false,
+              }),
+            );
+            setMode('active');
+          },
+        },
+      ],
+    );
   };
 
-  const renderCheckIn = () => (
-    <>
-      <Text style={styles.pageTitle}>Check-In Pendakian</Text>
-      <Text style={styles.subtitle}>Catat awal pendakian Anda untuk keamanan</Text>
+  const handleShareSummary = async () => {
+    if (!activeTrip) return;
+    try {
+      await Share.share({
+        title: `Check-out ${activeTrip.mountainName}`,
+        message: `Saya telah menyelesaikan pendakian ${activeTrip.mountainName} (${activeTrip.route}) dengan selamat. Dicatat di Jejak.`,
+      });
+    } catch {
+      // Dismissed.
+    }
+  };
 
-      <SectionHeader title="Pilih Trip" />
-      {ACTIVE_TRIPS.map(trip => (
-        <Card
-          key={trip.id}
-          onPress={() => setSelectedTrip(trip.id)}
-          style={[styles.tripSelect, selectedTrip === trip.id && styles.tripSelected]}
-        >
-          <Icon
-            name={selectedTrip === trip.id ? 'radio-button-checked' : 'radio-button-unchecked'}
-            size={22}
-            color={selectedTrip === trip.id ? Colors.primary : Colors.textTertiary}
-          />
-          <View style={styles.tripInfo}>
-            <Text style={styles.tripName}>{trip.mountain}</Text>
-            <Text style={styles.tripMeta}>{trip.date} · Est. {trip.duration}</Text>
-          </View>
-        </Card>
-      ))}
+  const handleConfirmCheckOut = () => {
+    Alert.alert(
+      'Konfirmasi check-out',
+      'Pastikan Anda dan rombongan sudah kembali di titik aman.',
+      [
+        { text: 'Batal', style: 'cancel' },
+        {
+          text: 'Selesai',
+          onPress: () => {
+            dispatch(clearCheckInState());
+            Alert.alert('Check-out tercatat', 'Status pendakian Anda kini selesai.');
+            navigation.goBack();
+          },
+        },
+      ],
+    );
+  };
 
-      <SectionHeader title="Lokasi Check-In" />
-      <MapViewComponent
-        centerCoordinate={{ latitude: -6.789, longitude: 106.822 }}
-        zoomLevel={14}
-        style={styles.map}
-        markers={[]}
-        showUserLocation
-        showBreadcrumb={false}
-      />
-
-      <SectionHeader title="Estimasi Waktu Kembali" />
-      <Card style={styles.timeCard}>
-        <TextInput
-          style={styles.timeField}
-          value={estimatedReturn}
-          onChangeText={setEstimatedReturn}
-          placeholder="Contoh: 16:00"
-          placeholderTextColor={Colors.textTertiary}
-          keyboardType="numbers-and-punctuation"
-        />
-        <Text style={styles.timeLabel}>WIB, {new Date().toLocaleDateString('id-ID')}</Text>
-      </Card>
-
-      <View style={styles.infoCard}>
-        <Icon name="info" size={18} color={Colors.primary} />
-        <Text style={styles.infoText}>
-          Jika tidak check-out sesuai estimasi + 30 menit buffer, kontak darurat akan diberitahu.
-        </Text>
-      </View>
-
-      <Button
-        title="Mulai Pendakian"
-        icon="play-arrow"
-        size="lg"
-        onPress={handleCheckIn}
-        style={styles.primaryBtn}
-      />
-    </>
+  const activeMountainRef = useMemo(
+    () => (activeTrip ? getMountainById(activeTrip.mountainId) : undefined),
+    [activeTrip],
   );
 
-  const renderActive = () => (
-    <>
-      <Text style={styles.pageTitle}>Pendakian Aktif</Text>
-      <View style={styles.activeBadge}>
-        <Icon name="timer" size={16} color={Colors.textInverse} />
-        <Text style={styles.activeText}>SEDANG MENDAKI</Text>
-      </View>
-
-      <MapViewComponent
-        centerCoordinate={{ latitude: -6.789, longitude: 106.822 }}
-        zoomLevel={15}
-        style={styles.mapLarge}
-        markers={[]}
-        showUserLocation
-        showBreadcrumb
-      />
-
-      <View style={styles.statsGrid}>
-        <StatCard value={trackingDuration} label="Durasi" icon="timer" style={styles.statItem} />
-        <StatCard value={distance} label="Jarak" icon="straighten" style={styles.statItem} />
-        <StatCard value={elevationGain} label="Elevasi" icon="trending-up" style={styles.statItem} />
-        <StatCard value={avgSpeed} label="Kecepatan" icon="speed" style={styles.statItem} />
-      </View>
-
-      <Button
-        title="Selesaikan Pendakian"
-        icon="stop"
-        size="lg"
-        variant="danger"
-        onPress={() => setMode('checkout')}
-        style={styles.primaryBtn}
-      />
-    </>
-  );
-
-  const renderCheckOut = () => (
-    <>
-      <Text style={styles.pageTitle}>Check-Out</Text>
-      <Text style={styles.subtitle}>Konfirmasi Anda telah kembali dengan selamat</Text>
-
-      <Card style={styles.summaryCard}>
-        <Text style={styles.summaryTitle}>Ringkasan Pendakian</Text>
-        {[
-          ['Gunung', 'Gunung Gede - Cibodas'],
-          ['Durasi', '2 jam 15 menit'],
-          ['Jarak', '3.2 km'],
-          ['Elevasi', '+450 m'],
-          ['Rata-rata', '1.2 km/j'],
-        ].map(([label, value]) => (
-          <View key={label} style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>{label}</Text>
-            <Text style={styles.summaryValue}>{value}</Text>
-          </View>
-        ))}
-      </Card>
-
-      <View style={styles.btnRow}>
-        <Button title="Bagikan" variant="outline" icon="share" style={styles.flexBtn} />
-        <Button title="Export GPX" variant="outline" icon="file-download" style={styles.flexBtn} />
-      </View>
-
-      <Button
-        title="Konfirmasi Check-Out"
-        icon="check-circle"
-        size="lg"
-        onPress={handleCheckOut}
-        style={styles.primaryBtn}
-      />
-    </>
-  );
-
-  const renderOverdue = () => (
-    <>
-      <View style={styles.overdueHeader}>
-        <Icon name="warning" size={40} color={Colors.danger} />
-        <Text style={styles.overdueTitle}>TERLAMBAT</Text>
-        <Text style={styles.overdueSub}>Sudah 45 menit dari estimasi kembali</Text>
-      </View>
-
-      <MapViewComponent
-        centerCoordinate={{ latitude: -6.789, longitude: 106.822 }}
-        zoomLevel={13}
-        style={styles.mapLarge}
-        markers={[]}
-        showUserLocation
-        showBreadcrumb
-      />
-
-      <Card style={styles.timelineCard}>
-        <View style={styles.overdueStep}>
-          <View style={[styles.overdueDot, styles.overdueDone]} />
-          <Text style={styles.overdueStepText}>Kontak darurat diberitahu</Text>
-          <Icon name="check" size={16} color={Colors.success} />
-        </View>
-        <View style={styles.overdueStep}>
-          <View style={[styles.overdueDot, styles.overdueDone]} />
-          <Text style={styles.overdueStepText}>Basecamp diberitahu</Text>
-          <Icon name="check" size={16} color={Colors.success} />
-        </View>
-        <View style={styles.overdueStep}>
-          <View style={[styles.overdueDot, styles.overduePending]} />
-          <Text style={styles.overdueStepText}>Proses pemberitahuan SAR</Text>
-          <Icon name="hourglass-top" size={16} color={Colors.warning} />
-        </View>
-      </Card>
-
-      <Button
-        title="Saya Aman!"
-        icon="check-circle"
-        size="lg"
-        onPress={() => setMode('active')}
-        style={styles.primaryBtn}
-      />
-    </>
-  );
+  const headerTitle =
+    mode === 'checkin'
+      ? 'Check-In Pendakian'
+      : mode === 'active'
+        ? 'Pendakian Aktif'
+        : 'Check-Out';
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {mode === 'checkin' && renderCheckIn()}
-      {mode === 'active' && renderActive()}
-      {mode === 'checkout' && renderCheckOut()}
-      {mode === 'overdue' && renderOverdue()}
-    </ScrollView>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <ScreenHeader title={headerTitle} onBack={() => navigation.goBack()} />
+
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
+        <ScrollView
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          {mode === 'checkin' ? (
+            <>
+              <Text style={[Typography.body2, { color: colors.textSecondary }]}>
+                Catat gunung tujuan, jalur, dan estimasi waktu kembali sebelum
+                memulai perjalanan.
+              </Text>
+
+              <View>
+                <SectionHeader title="Gunung tujuan" />
+                <Card
+                  style={styles.pickerTrigger}
+                  onPress={() => setPickerOpen(true)}
+                  accessibilityLabel="Pilih gunung tujuan"
+                >
+                  <View
+                    style={[
+                      styles.pickerIcon,
+                      { backgroundColor: colors.primaryFaded },
+                    ]}
+                  >
+                    <Icon name="terrain" size={20} color={colors.primary} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[Typography.subtitle1, { color: colors.text }]}>
+                      {selectedMountain.name}
+                    </Text>
+                    <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+                      {selectedMountain.region} ·{' '}
+                      {formatElevationMdpl(selectedMountain.elevation)}
+                    </Text>
+                  </View>
+                  <Icon
+                    name="chevron-down"
+                    size={22}
+                    color={colors.textSecondary}
+                  />
+                </Card>
+              </View>
+
+              {selectedMountain.routes.length > 0 ? (
+                <View>
+                  <SectionHeader title="Jalur pendakian" />
+                  <View style={styles.chipWrap}>
+                    {selectedMountain.routes.map((rt) => (
+                      <Chip
+                        key={rt.id}
+                        label={rt.name}
+                        active={selectedRoute === rt.name}
+                        onPress={() => setSelectedRoute(rt.name)}
+                      />
+                    ))}
+                  </View>
+                </View>
+              ) : null}
+
+              <View>
+                <SectionHeader title="Lokasi titik awal" />
+                <View style={[styles.mapWrap, { borderColor: colors.border }]}>
+                  <MapViewComponent
+                    centerCoordinate={{
+                      latitude: selectedMountain.lat,
+                      longitude: selectedMountain.lng,
+                    }}
+                    zoomLevel={11}
+                    style={StyleSheet.absoluteFill}
+                    markers={[
+                      {
+                        id: selectedMountain.id,
+                        coordinate: {
+                          latitude: selectedMountain.lat,
+                          longitude: selectedMountain.lng,
+                        },
+                        title: selectedMountain.name,
+                        type: 'mountain',
+                        difficulty: selectedMountain.difficulty,
+                      },
+                    ]}
+                    showUserLocation
+                  />
+                </View>
+              </View>
+
+              <View style={styles.etaSection}>
+                <Input
+                  label="Estimasi waktu kembali"
+                  icon="clock-outline"
+                  value={estimatedReturn}
+                  onChangeText={setEstimatedReturn}
+                  placeholder="Contoh: Hari ini 17:00"
+                />
+                <View style={styles.chipWrap}>
+                  {ETA_PRESETS.map((preset) => (
+                    <Chip
+                      key={preset}
+                      label={preset}
+                      active={estimatedReturn === preset}
+                      onPress={() => setEstimatedReturn(preset)}
+                    />
+                  ))}
+                </View>
+              </View>
+
+              <View
+                style={[
+                  styles.infoBanner,
+                  { backgroundColor: colors.infoFaded, borderColor: colors.info },
+                ]}
+              >
+                <Icon
+                  name="information-outline"
+                  size={18}
+                  color={colors.infoText}
+                />
+                <Text style={[Typography.caption, { color: colors.infoText, flex: 1 }]}>
+                  Jika tidak melakukan check-out hingga 30 menit melewati estimasi,
+                  sistem menandai perjalanan sebagai terlambat untuk ditindaklanjuti
+                  kontak darurat.
+                </Text>
+              </View>
+
+              <Button
+                title="Mulai pendakian"
+                icon="play"
+                size="lg"
+                fullWidth
+                onPress={handleStartCheckIn}
+              />
+            </>
+          ) : null}
+
+          {mode === 'active' && activeTrip ? (
+            <>
+              <Card style={styles.activeHeaderCard}>
+                <Badge
+                  variant={
+                    checkInStatus === 'overdue' ? 'destructive' : 'success'
+                  }
+                  icon={
+                    checkInStatus === 'overdue'
+                      ? 'alert-circle-outline'
+                      : 'check-circle-outline'
+                  }
+                >
+                  {checkInStatus === 'overdue'
+                    ? 'Melewati estimasi'
+                    : 'Sedang mendaki'}
+                </Badge>
+                <Text
+                  style={[
+                    Typography.h2,
+                    { color: colors.text, marginTop: Spacing.sm },
+                  ]}
+                >
+                  {activeTrip.mountainName}
+                </Text>
+                <Text style={[Typography.body2, { color: colors.textSecondary, marginTop: 2 }]}>
+                  {activeTrip.route}
+                </Text>
+                {activeTrip.checkInTime ? (
+                  <Text
+                    style={[
+                      Typography.monoSm,
+                      { color: colors.textTertiary, marginTop: Spacing.sm },
+                    ]}
+                  >
+                    Check-in: {formatDateTime(activeTrip.checkInTime)}
+                  </Text>
+                ) : null}
+              </Card>
+
+              <View style={[styles.mapWrapLarge, { borderColor: colors.border }]}>
+                <MapViewComponent
+                  centerCoordinate={{
+                    latitude: activeMountainRef?.lat ?? -6.789,
+                    longitude: activeMountainRef?.lng ?? 106.983,
+                  }}
+                  zoomLevel={12}
+                  style={StyleSheet.absoluteFill}
+                  showUserLocation
+                  showBreadcrumb
+                  breadcrumbTrail={breadcrumbTrail}
+                />
+              </View>
+
+              <View style={styles.statsGrid}>
+                <StatCard
+                  label="Estimasi kembali"
+                  value={activeTrip.estimatedReturnTime || '-'}
+                  icon="clock-outline"
+                  style={styles.statCell}
+                />
+                <StatCard
+                  label="Titik GPS"
+                  value={`${breadcrumbTrail.length} titik`}
+                  icon="crosshairs-gps"
+                  style={styles.statCell}
+                />
+                <StatCard
+                  label="Ketinggian puncak"
+                  value={
+                    activeMountainRef
+                      ? formatElevationMdpl(activeMountainRef.elevation)
+                      : '-'
+                  }
+                  icon="terrain"
+                  style={styles.statCell}
+                />
+                <StatCard
+                  label="Status"
+                  value={checkInStatus === 'overdue' ? 'Terlambat' : 'Aktif'}
+                  icon="shield-check-outline"
+                  color={
+                    checkInStatus === 'overdue' ? colors.danger : colors.success
+                  }
+                  style={styles.statCell}
+                />
+              </View>
+
+              <View style={styles.actionStack}>
+                <Button
+                  title="Lanjut ke Check-Out"
+                  icon="flag-checkered"
+                  size="lg"
+                  fullWidth
+                  onPress={() => setMode('checkout')}
+                />
+                <Button
+                  title="Buka panel darurat"
+                  variant="outline"
+                  icon="alarm-light-outline"
+                  size="lg"
+                  fullWidth
+                  onPress={() => navigation.navigate('Emergency')}
+                />
+              </View>
+            </>
+          ) : null}
+
+          {mode === 'checkout' && activeTrip ? (
+            <>
+              <Text style={[Typography.body2, { color: colors.textSecondary }]}>
+                Periksa ringkasan perjalanan sebelum menutup status check-in.
+              </Text>
+
+              <Card>
+                <Text style={[Typography.h4, { color: colors.text, marginBottom: Spacing.sm }]}>
+                  Ringkasan check-in
+                </Text>
+                {[
+                  ['Gunung', activeTrip.mountainName],
+                  ['Jalur', activeTrip.route],
+                  [
+                    'Waktu mulai',
+                    activeTrip.checkInTime
+                      ? formatDateTime(activeTrip.checkInTime)
+                      : '-',
+                  ],
+                  ['Estimasi kembali', activeTrip.estimatedReturnTime || '-'],
+                  ['Titik GPS tercatat', `${breadcrumbTrail.length} titik`],
+                ].map(([label, value], idx) => (
+                  <View
+                    key={label}
+                    style={[
+                      styles.summaryRow,
+                      idx > 0 && {
+                        borderTopWidth: 1,
+                        borderTopColor: colors.borderLight,
+                      },
+                    ]}
+                  >
+                    <Text style={[Typography.body2, { color: colors.textSecondary }]}>
+                      {label}
+                    </Text>
+                    <Text style={[Typography.subtitle2, { color: colors.text }]}>
+                      {value}
+                    </Text>
+                  </View>
+                ))}
+              </Card>
+
+              <View style={styles.actionStack}>
+                <Button
+                  title="Bagikan kabar selamat"
+                  variant="outline"
+                  icon="share-variant-outline"
+                  size="lg"
+                  fullWidth
+                  onPress={handleShareSummary}
+                />
+                <Button
+                  title="Konfirmasi Check-Out"
+                  icon="check-circle-outline"
+                  size="lg"
+                  fullWidth
+                  onPress={handleConfirmCheckOut}
+                />
+                <Button
+                  title="Kembali ke status aktif"
+                  variant="ghost"
+                  onPress={() => setMode('active')}
+                />
+              </View>
+            </>
+          ) : null}
+        </ScrollView>
+      </KeyboardAvoidingView>
+
+      <BottomSheetModal
+        visible={pickerOpen}
+        onClose={() => {
+          setPickerOpen(false);
+          setPickerQuery('');
+        }}
+        title="Pilih gunung tujuan"
+      >
+        <SearchBar
+          value={pickerQuery}
+          onChangeText={setPickerQuery}
+          placeholder="Cari nama gunung atau provinsi..."
+          style={{ marginBottom: Spacing.ms }}
+        />
+        <View style={styles.pickerList}>
+          {filteredMountains.map((m) => {
+            const active = m.id === selectedMountainId;
+            return (
+              <TouchableOpacity
+                key={m.id}
+                style={[
+                  styles.pickerOption,
+                  {
+                    backgroundColor: active ? colors.primaryFaded : colors.muted,
+                    borderColor: active ? colors.primary : colors.borderLight,
+                  },
+                ]}
+                onPress={() => handleSelectMountain(m.id)}
+                activeOpacity={0.78}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={[Typography.subtitle2, { color: colors.text }]}>
+                    {m.name}
+                  </Text>
+                  <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+                    {m.region} · {formatElevationMdpl(m.elevation)}
+                  </Text>
+                </View>
+                {active ? (
+                  <Icon name="check-circle" size={20} color={colors.primary} />
+                ) : null}
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </BottomSheetModal>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
-  content: { padding: Spacing.screenPadding, paddingBottom: Spacing.xxl },
-  pageTitle: { ...Typography.h3, color: Colors.text, fontWeight: '800', marginBottom: 4 },
-  subtitle: { ...Typography.body2, color: Colors.textSecondary, marginBottom: Spacing.lg },
-
-  tripSelect: {
+  container: { flex: 1 },
+  flex: { flex: 1 },
+  content: {
+    padding: Spacing.screenPadding,
+    paddingBottom: Spacing.xxl,
+    gap: Spacing.lg,
+  },
+  pickerTrigger: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.sm,
-    marginBottom: Spacing.sm,
+    gap: Spacing.ms,
   },
-  tripSelected: { borderColor: Colors.primary, borderWidth: 1.5 },
-  tripInfo: { flex: 1 },
-  tripName: { ...Typography.subtitle2, color: Colors.text, fontWeight: '700' },
-  tripMeta: { ...Typography.caption, color: Colors.textSecondary, marginTop: 2 },
-
-  map: { width: MAP_WIDTH, height: 160, borderRadius: BorderRadius.md, overflow: 'hidden' },
-  mapLarge: { width: MAP_WIDTH, height: 200, borderRadius: BorderRadius.md, overflow: 'hidden', marginBottom: Spacing.md },
-
-  timeCard: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginBottom: Spacing.sm },
-  timeField: { ...Typography.subtitle1, color: Colors.text, fontWeight: '800', width: 70, paddingVertical: 0 },
-  timeLabel: { ...Typography.body2, color: Colors.textSecondary },
-
-  infoCard: {
+  pickerIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: BorderRadius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chipWrap: {
     flexDirection: 'row',
-    backgroundColor: Colors.primaryFaded,
-    padding: Spacing.md,
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
+  },
+  mapWrap: {
+    height: 170,
     borderRadius: BorderRadius.md,
-    marginVertical: Spacing.md,
-    gap: Spacing.sm,
-    alignItems: 'flex-start',
+    borderWidth: 1,
+    overflow: 'hidden',
   },
-  infoText: { ...Typography.body2, color: Colors.primaryDark, flex: 1, lineHeight: 20 },
-
-  primaryBtn: { marginTop: Spacing.sm },
-  activeBadge: {
+  mapWrapLarge: {
+    height: 210,
+    borderRadius: BorderRadius.md,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  etaSection: {
+    gap: Spacing.ms,
+  },
+  infoBanner: {
     flexDirection: 'row',
-    alignSelf: 'flex-start',
-    backgroundColor: Colors.warning,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 6,
-    borderRadius: BorderRadius.round,
-    gap: 6,
-    marginBottom: Spacing.md,
+    alignItems: 'flex-start',
+    gap: Spacing.sm,
+    padding: Spacing.md,
+    borderRadius: BorderRadius.sm,
+    borderWidth: 1,
   },
-  activeText: { color: Colors.textInverse, fontWeight: '800', fontSize: 12, letterSpacing: 0.5 },
-
-  statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginBottom: Spacing.lg },
-  statItem: { width: (MAP_WIDTH - Spacing.sm) / 2 },
-
-  summaryCard: { marginBottom: Spacing.md },
-  summaryTitle: { ...Typography.subtitle1, color: Colors.text, fontWeight: '800', marginBottom: Spacing.sm },
+  activeHeaderCard: {},
+  statsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.ms,
+  },
+  statCell: {
+    width: '48%',
+    flexGrow: 1,
+  },
+  actionStack: {
+    gap: Spacing.sm,
+  },
   summaryRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingVertical: Spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.borderLight,
-  },
-  summaryLabel: { ...Typography.body2, color: Colors.textSecondary },
-  summaryValue: { ...Typography.body2, color: Colors.text, fontWeight: '700' },
-
-  btnRow: { flexDirection: 'row', gap: Spacing.sm, marginBottom: Spacing.md },
-  flexBtn: { flex: 1 },
-
-  overdueHeader: {
     alignItems: 'center',
-    backgroundColor: Colors.dangerFaded,
-    padding: Spacing.lg,
-    borderRadius: BorderRadius.md,
-    marginBottom: Spacing.md,
+    paddingVertical: Spacing.ms,
+    gap: Spacing.md,
   },
-  overdueTitle: { ...Typography.h3, color: Colors.danger, fontWeight: '800', marginTop: Spacing.sm },
-  overdueSub: { ...Typography.body2, color: Colors.danger, marginTop: 4 },
-  timelineCard: { marginBottom: Spacing.md },
-  overdueStep: { flexDirection: 'row', alignItems: 'center', paddingVertical: Spacing.sm, gap: Spacing.sm },
-  overdueDot: { width: 10, height: 10, borderRadius: 5 },
-  overdueDone: { backgroundColor: Colors.success },
-  overduePending: { backgroundColor: Colors.warning },
-  overdueStepText: { flex: 1, ...Typography.body2, color: Colors.text },
+  pickerList: {
+    gap: Spacing.sm,
+  },
+  pickerOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: Spacing.ms,
+    borderRadius: BorderRadius.sm,
+    borderWidth: 1,
+    minHeight: 56,
+    gap: Spacing.sm,
+  },
 });
 
 export default CheckInOutScreen;

@@ -1,857 +1,1047 @@
-import React, { useState, useMemo, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Animated } from 'react-native';
-import MapViewComponent from '../../shared/components/MapView';
-import SOSButton from '../../shared/components/SOSButton';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  FlatList,
+  Switch,
+  useWindowDimensions,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
-import Ionicons from 'react-native-vector-icons/Ionicons';
-import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
-import { Colors, Typography, Spacing, BorderRadius, Shadows } from '../../config/theme';
-import { Card, SearchBar, Chip, Button } from '../../shared/components/ui';
-import { useAppSelector } from '../../shared/store';
-import type { RootState } from '../../shared/store';
+import MapViewComponent, { MapMarker } from '../../shared/components/MapView';
+import SOSButton from '../../shared/components/SOSButton';
+import { useTheme } from '../../config/ThemeContext';
+import {
+  BorderRadius,
+  FontStyle,
+  getDifficultyStyle,
+  Shadows,
+  Spacing,
+  Typography,
+} from '../../config/theme';
+import {
+  BottomSheetModal,
+  Button,
+  Card,
+  Chip,
+  DifficultyMeter,
+  EmptyState,
+  SearchBar,
+} from '../../shared/components/ui';
+import {
+  Basecamp,
+  fetchMountains,
+  formatCoords,
+  formatElevationMdpl,
+  Mountain,
+  MOUNTAIN_REGIONS,
+  MOUNTAINS_CATALOG,
+} from '../../shared/data/mountains';
+import type { MainTabScreenProps } from '../../navigation/types';
 
-interface Mountain {
-  id: string;
-  name: string;
-  region: string;
-  elevation: number;
-  difficulty: number;
-  lat: number;
-  lng: number;
-  routes: number;
-  weather: string;
-  temp: number;
-  basecamps?: Basecamp[];
-  lastUpdated?: string;
-}
+type Props = MainTabScreenProps<'Maps'>;
 
-interface Basecamp {
-  id: string;
-  name: string;
-  elevation: number;
-  lat: number;
-  lng: number;
-  facilities: string[];
-  priceRange: string;
-  contact?: string;
-}
+const INDONESIA_CENTER = { latitude: -7.2, longitude: 110.5 };
+const INDONESIA_ZOOM = 5.4;
 
-const MOUNTAINS: Mountain[] = [
-  {
-    id: '1',
-    name: 'Gunung Gede',
-    region: 'Jawa Barat',
-    elevation: 2958,
-    difficulty: 6,
-    lat: -6.789,
-    lng: 106.822,
-    routes: 3,
-    weather: 'Berawan',
-    temp: 18,
-    basecamps: [
-      { id: 'bc1', name: 'Cibodas', elevation: 1400, lat: -6.742, lng: 106.994, facilities: ['Parkir', 'Toilet', 'Warung', 'Pos Piket'], priceRange: 'Rp 25.000 - 50.000', contact: '0812-xxxx-xxxx' },
-      { id: 'bc2', name: 'Kandang Badak', elevation: 2200, lat: -6.785, lng: 106.985, facilities: ['Camping', 'Air Mata', 'Pos Piket'], priceRange: 'Rp 15.000 - 30.000', contact: '0813-xxxx-xxxx' },
-    ],
-    lastUpdated: '2024-01-15',
-  },
-  {
-    id: '2',
-    name: 'Gunung Rinjani',
-    region: 'Nusa Tenggara Barat',
-    elevation: 3726,
-    difficulty: 8,
-    lat: -8.41,
-    lng: 116.46,
-    routes: 5,
-    weather: 'Cerah',
-    temp: 15,
-    basecamps: [
-      { id: 'bc3', name: 'Sembalun', elevation: 1150, lat: -8.45, lng: 116.44, facilities: ['Homestay', 'Restoran', 'Parkir', 'Rental Alat', 'Pos Piket', 'Klinik'], priceRange: 'Rp 100.000 - 300.000', contact: '0819-xxxx-xxxx' },
-      { id: 'bc4', name: 'Senaru', elevation: 600, lat: -8.29, lng: 116.38, facilities: ['Homestay', 'Warung', 'Air Bersih', 'Pos Piket'], priceRange: 'Rp 75.000 - 200.000', contact: '0818-xxxx-xxxx' },
-    ],
-    lastUpdated: '2024-01-14',
-  },
-  {
-    id: '3',
-    name: 'Gunung Semeru',
-    region: 'Jawa Timur',
-    elevation: 3676,
-    difficulty: 9,
-    lat: -8.108,
-    lng: 112.92,
-    routes: 2,
-    weather: 'Kabut',
-    temp: 10,
-    basecamps: [
-      { id: 'bc5', name: 'Ranu Pani', elevation: 2200, lat: -8.07, lng: 112.93, facilities: ['Homestay', 'Warung', 'Pos Piket', 'Camping', 'Air Bersih'], priceRange: 'Rp 50.000 - 150.000', contact: '0817-xxxx-xxxx' },
-    ],
-    lastUpdated: '2024-01-13',
-  },
-  {
-    id: '4',
-    name: 'Gunung Merbabu',
-    region: 'Jawa Tengah',
-    elevation: 3145,
-    difficulty: 5,
-    lat: -7.455,
-    lng: 110.44,
-    routes: 4,
-    weather: 'Cerah',
-    temp: 14,
-    basecamps: [
-      { id: 'bc6', name: 'Selo', elevation: 1500, lat: -7.48, lng: 110.45, facilities: ['Homestay', 'Restoran', 'Parkir', 'Rental Alat', 'Pos Piket'], priceRange: 'Rp 75.000 - 200.000', contact: '0816-xxxx-xxxx' },
-      { id: 'bc7', name: 'Wekas', elevation: 1400, lat: -7.43, lng: 110.42, facilities: ['Camping', 'Warung', 'Pos Piket', 'Air Mata'], priceRange: 'Rp 25.000 - 50.000', contact: '0815-xxxx-xxxx' },
-    ],
-    lastUpdated: '2024-01-12',
-  },
-  {
-    id: '5',
-    name: 'Gunung Merapi',
-    region: 'DI Yogyakarta',
-    elevation: 2930,
-    difficulty: 7,
-    lat: -7.541,
-    lng: 110.446,
-    routes: 3,
-    weather: 'Hujan Ringan',
-    temp: 16,
-    basecamps: [
-      { id: 'bc8', name: 'Kaliurang', elevation: 900, lat: -7.58, lng: 110.43, facilities: ['Hotel', 'Restoran', 'Klinik', 'Parkir', 'Pos Piket', 'Museum'], priceRange: 'Rp 200.000 - 500.000', contact: '0814-xxxx-xxxx' },
-      { id: 'bc9', name: 'Selo', elevation: 1500, lat: -7.48, lng: 110.45, facilities: ['Homestay', 'Warung', 'Pos Piket', 'Camping'], priceRange: 'Rp 50.000 - 100.000', contact: '0813-xxxx-xxxx' },
-    ],
-    lastUpdated: '2024-01-11',
-  },
-  {
-    id: '6',
-    name: 'Gunung Bromo',
-    region: 'Jawa Timur',
-    elevation: 2329,
-    difficulty: 4,
-    lat: -7.942,
-    lng: 112.953,
-    routes: 2,
-    weather: 'Berkabut',
-    temp: 12,
-    basecamps: [
-      { id: 'bc10', name: 'Cemoro Lawang', elevation: 2200, lat: -7.94, lng: 112.95, facilities: ['Hotel', 'Homestay', 'Restoran', 'Parkir', 'Rental Jeep', 'Pos Piket'], priceRange: 'Rp 150.000 - 400.000', contact: '0812-xxxx-xxxx' },
-    ],
-    lastUpdated: '2024-01-10',
-  },
-  {
-    id: '7',
-    name: 'Gunung Kerinci',
-    region: 'Sumatra',
-    elevation: 3805,
-    difficulty: 8,
-    lat: -1.697,
-    lng: 101.264,
-    routes: 2,
-    weather: 'Hujan',
-    temp: 12,
-    basecamps: [
-      { id: 'bc11', name: 'Kersik Tuo', elevation: 1500, lat: -1.72, lng: 101.25, facilities: ['Homestay', 'Warung', 'Pos Piket', 'Camping', 'Air Bersih'], priceRange: 'Rp 75.000 - 200.000', contact: '0811-xxxx-xxxx' },
-    ],
-    lastUpdated: '2024-01-09',
-  },
-  {
-    id: '8',
-    name: 'Gunung Slamet',
-    region: 'Jawa Tengah',
-    elevation: 3428,
-    difficulty: 7,
-    lat: -7.242,
-    lng: 109.221,
-    routes: 4,
-    weather: 'Berawan',
-    temp: 13,
-    basecamps: [
-      { id: 'bc12', name: 'Baturaden', elevation: 650, lat: -7.28, lng: 109.24, facilities: ['Hotel', 'Restoran', 'Kolam Renang', 'Parkir', 'Pos Piket', 'Wisata'], priceRange: 'Rp 200.000 - 500.000', contact: '0810-xxxx-xxxx' },
-      { id: 'bc13', name: 'Guci', elevation: 1050, lat: -7.22, lng: 109.21, facilities: ['Hotel', 'Air Panas', 'Restoran', 'Pos Piket', 'Parkir'], priceRange: 'Rp 150.000 - 350.000', contact: '0819-xxxx-xxxx' },
-    ],
-    lastUpdated: '2024-01-08',
-  },
-  {
-    id: '9',
-    name: 'Gunung Lawu',
-    region: 'Jawa Tengah',
-    elevation: 3265,
-    difficulty: 5,
-    lat: -7.627,
-    lng: 111.192,
-    routes: 3,
-    weather: 'Cerah',
-    temp: 15,
-    basecamps: [
-      { id: 'bc14', name: 'Cemoro Sewu', elevation: 1800, lat: -7.63, lng: 111.18, facilities: ['Homestay', 'Warung', 'Pos Piket', 'Camping', 'Air Bersih'], priceRange: 'Rp 50.000 - 100.000', contact: '0818-xxxx-xxxx' },
-      { id: 'bc15', name: 'Sarasah', elevation: 1600, lat: -7.61, lng: 111.20, facilities: ['Camping', 'Pos Piket', 'Air Mata'], priceRange: 'Rp 25.000 - 40.000', contact: '0817-xxxx-xxxx' },
-    ],
-    lastUpdated: '2024-01-07',
-  },
-  {
-    id: '10',
-    name: 'Gunung Prau',
-    region: 'Jawa Tengah',
-    elevation: 2565,
-    difficulty: 3,
-    lat: -7.183,
-    lng: 109.883,
-    routes: 2,
-    weather: 'Cerah',
-    temp: 18,
-    basecamps: [
-      { id: 'bc16', name: 'Dieng', elevation: 2000, lat: -7.20, lng: 109.90, facilities: ['Homestay', 'Warung', 'Wisata', 'Parkir', 'Pos Piket', 'Air Panas'], priceRange: 'Rp 75.000 - 200.000', contact: '0816-xxxx-xxxx' },
-    ],
-    lastUpdated: '2024-01-06',
-  },
-];
+const MapsScreen: React.FC<Props> = ({ navigation }) => {
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const numColumns = width >= 640 ? 2 : 1;
 
-const REGIONS = ['Semua', 'Jawa', 'Sumatra', 'Kalimantan', 'Sulawesi', 'Bali', 'Nusa Tenggara', 'Maluku', 'Papua'];
-
-const LAYER_OPTIONS = [
-  { id: 'mountains', label: 'Gunung', icon: 'mountain', color: Colors.primary, enabled: true },
-  { id: 'basecamps', label: 'Basecamp', icon: 'tent', color: Colors.info, enabled: true },
-  { id: 'trails', label: 'Jalur Pendakian', icon: 'map-marker-path', color: Colors.accent, enabled: false },
-  { id: 'water', label: 'Sumber Air', icon: 'water', color: Colors.info, enabled: false },
-  { id: 'danger', label: 'Zona Bahaya', icon: 'alert-octagon', color: Colors.danger, enabled: false },
-  { id: 'weather', label: 'Cuaca Real-time', icon: 'weather-partly-cloudy', color: Colors.warning, enabled: false },
-];
-
-const getDifficultyConfig = (level: number) => {
-  if (level <= 3) return { label: 'Mudah', color: Colors.success, bg: Colors.successFaded, icon: 'hiking', text: 'Mudah (1-3)' };
-  if (level <= 6) return { label: 'Sedang', color: Colors.warning, bg: Colors.warningFaded, icon: 'mountain', text: 'Sedang (4-6)' };
-  if (level <= 8) return { label: 'Sulit', color: Colors.accent, bg: Colors.accentFaded, icon: 'terrain', text: 'Sulit (7-8)' };
-  return { label: 'Sangat Sulit', color: Colors.danger, bg: Colors.dangerFaded, icon: 'alert-octagon', text: 'Sangat Sulit (9-10)' };
-};
-
-const getWeatherConfig = (weather: string) => {
-  if (weather === 'Cerah') return { icon: 'weather-sunny', color: Colors.warning, bg: Colors.warningFaded };
-  if (weather.includes('Hujan')) return { icon: 'weather-pouring', color: Colors.info, bg: Colors.infoFaded };
-  if (weather.includes('Berawan') || weather.includes('Kabut') || weather.includes('Berkabut')) return { icon: 'weather-cloudy', color: Colors.textSecondary, bg: Colors.muted };
-  return { icon: 'weather-partly-cloudy', color: Colors.textSecondary, bg: Colors.muted };
-};
-
-const DifficultyBadge: React.FC<{ level: number; size?: 'sm' | 'md' | 'lg' }> = ({ level, size = 'md' }) => {
-  const config = getDifficultyConfig(level);
-  const sizeStyles = {
-    sm: { paddingH: 8, paddingV: 3, fontSize: 10, iconSize: 11, radius: 12 },
-    md: { paddingH: 10, paddingV: 4, fontSize: 11, iconSize: 12, radius: 16 },
-    lg: { paddingH: 12, paddingV: 6, fontSize: 12, iconSize: 14, radius: 20 },
-  };
-  const s = sizeStyles[size];
-  return (
-    <View style={[{ backgroundColor: config.bg, borderRadius: s.radius, paddingHorizontal: s.paddingH, paddingVertical: s.paddingV, flexDirection: 'row', alignItems: 'center', gap: 4 }]}>
-      <Icon name={config.icon} size={s.iconSize} color={config.color} />
-      <Text style={{ ...Typography.caption, fontSize: s.fontSize, fontWeight: '700', color: config.color }}>
-        {config.label} ({level}/10)
-      </Text>
-    </View>
-  );
-};
-
-const WeatherBadge: React.FC<{ weather: string; temp: number; size?: 'sm' | 'md' }> = ({ weather, temp, size = 'md' }) => {
-  const config = getWeatherConfig(weather);
-  const sizeStyles = {
-    sm: { paddingH: 8, paddingV: 3, fontSize: 10, iconSize: 11, radius: 12 },
-    md: { paddingH: 10, paddingV: 4, fontSize: 11, iconSize: 12, radius: 16 },
-  };
-  const s = sizeStyles[size];
-  return (
-    <View style={[{ backgroundColor: config.bg, borderRadius: s.radius, paddingHorizontal: s.paddingH, paddingVertical: s.paddingV, flexDirection: 'row', alignItems: 'center', gap: 4 }]}>
-      <Icon name={config.icon} size={s.iconSize} color={config.color} />
-      <Text style={{ ...Typography.caption, fontSize: s.fontSize, fontWeight: '600', color: config.color }}>
-        {weather} · {temp}°C
-      </Text>
-    </View>
-  );
-};
-
-const StatItem: React.FC<{ icon: string; label: string; value: string; color?: string }> = ({ icon, label, value, color }) => (
-  <View style={styles.statItem}>
-    <Icon name={icon} size={16} color={color || Colors.textSecondary} />
-    <View style={styles.statTextWrapper}>
-      <Text style={styles.statValue}>{value}</Text>
-      <Text style={styles.statLabel}>{label}</Text>
-    </View>
-  </View>
-);
-
-const RegionChip: React.FC<{ label: string; active: boolean; onPress: () => void }> = ({ label, active, onPress }) => (
-  <TouchableOpacity
-    style={[
-      styles.regionChip,
-      active && styles.regionChipActive,
-    ]}
-    onPress={onPress}
-    activeOpacity={0.7}
-  >
-    <Text style={[styles.regionChipText, active && styles.regionChipTextActive]}>{label}</Text>
-  </TouchableOpacity>
-);
-
-const LayerToggle: React.FC<{ layers: typeof LAYER_OPTIONS; onToggle: (id: string) => void }> = ({ layers, onToggle }) => (
-  <View style={styles.layerToggle}>
-    {layers.map((layer) => (
-      <TouchableOpacity
-        key={layer.id}
-        style={[
-          styles.layerBtn,
-          layer.enabled && styles.layerBtnActive,
-          { borderColor: layer.color },
-        ]}
-        onPress={() => onToggle(layer.id)}
-        activeOpacity={0.7}
-      >
-        <Icon name={layer.icon} size={20} color={layer.enabled ? layer.color : Colors.textTertiary} />
-      </TouchableOpacity>
-    ))}
-  </View>
-);
-
-const BasecampRow: React.FC<{
-  basecamp: Basecamp;
-  onPress: () => void;
-}> = ({ basecamp, onPress }) => (
-  <TouchableOpacity style={styles.basecampRow} onPress={onPress} activeOpacity={0.7}>
-    <View style={styles.basecampIconWrapper}>
-      <Icon name="tent" size={20} color={Colors.info} />
-    </View>
-    <View style={styles.basecampInfo}>
-      <Text style={styles.basecampName}>{basecamp.name}</Text>
-      <View style={styles.basecampMeta}>
-        <Text style={styles.basecampMetaText}>{basecamp.elevation} mdpl</Text>
-        <Text style={styles.basecampMetaDot}>&bull;</Text>
-        <Text style={styles.basecampMetaText}>{basecamp.priceRange}</Text>
-      </View>
-      <View style={styles.basecampFacilities}>
-        {basecamp.facilities.slice(0, 4).map((f, i) => (
-          <View key={i} style={styles.facilityTag}>
-            <Text style={styles.facilityText}>{f}</Text>
-          </View>
-        ))}
-        {basecamp.facilities.length > 4 && (
-          <View style={styles.facilityTagMore}>
-            <Text style={styles.facilityText}>+{basecamp.facilities.length - 4} lagi</Text>
-          </View>
-        )}
-      </View>
-    </View>
-    <Icon name="chevron-right" size={18} color={Colors.textTertiary} />
-  </TouchableOpacity>
-);
-
-const QuickActionBtn: React.FC<{
-  icon: string;
-  label: string;
-  color: string;
-  bg: string;
-  onPress: () => void;
-  badge?: number;
-}> = ({ icon, label, color, bg, onPress, badge }) => (
-  <TouchableOpacity style={[styles.quickActionBtn, { backgroundColor: bg }]} onPress={onPress} activeOpacity={0.8}>
-    <View style={styles.quickActionIconWrapper}>
-      <Icon name={icon} size={22} color={color} />
-      {badge && badge > 0 && (
-        <View style={styles.quickActionBadge}>
-          <Text style={styles.quickActionBadgeText}>{badge > 9 ? '9+' : badge}</Text>
-        </View>
-      )}
-    </View>
-    <Text style={[styles.quickActionLabel, { color }]}>{label}</Text>
-  </TouchableOpacity>
-);
-
-const MapsScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
-  const user = useAppSelector((state: RootState) => state.auth.user);
+  const [mountains, setMountains] = useState<Mountain[]>(MOUNTAINS_CATALOG);
+  const [source, setSource] = useState<'api' | 'catalog'>('catalog');
   const [search, setSearch] = useState('');
-  const [selectedRegion, setSelectedRegion] = useState('Semua');
+  const [selectedRegion, setSelectedRegion] = useState<string>('Semua');
+  const [viewMode, setViewMode] = useState<'map' | 'list'>('map');
   const [selectedMountain, setSelectedMountain] = useState<Mountain | null>(null);
-  const [showCard, setShowCard] = useState(false);
-  const [cardHeight, setCardHeight] = useState(new Animated.Value(0));
-  const [activeLayers, setActiveLayers] = useState<Set<string>>(new Set(['mountains', 'basecamps']));
-  const [showLayerPanel, setShowLayerPanel] = useState(false);
+  const [expandedBasecampId, setExpandedBasecampId] = useState<string | null>(null);
+  const [showLayerSheet, setShowLayerSheet] = useState(false);
+  const [showMountainsLayer, setShowMountainsLayer] = useState(true);
+  const [showBasecampsLayer, setShowBasecampsLayer] = useState(true);
+  const [camera, setCamera] = useState({
+    center: INDONESIA_CENTER,
+    zoom: INDONESIA_ZOOM,
+  });
+
+  useEffect(() => {
+    let active = true;
+    fetchMountains().then((res) => {
+      if (!active) return;
+      setMountains(res.mountains);
+      setSource(res.source);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const filteredMountains = useMemo(() => {
-    return MOUNTAINS.filter(m => {
-      const matchSearch = m.name.toLowerCase().includes(search.toLowerCase()) ||
-        m.region.toLowerCase().includes(search.toLowerCase());
-      const matchRegion = selectedRegion === 'Semua' || m.region.includes(selectedRegion);
-      return matchSearch && matchRegion;
+    const q = search.trim().toLowerCase();
+    return mountains.filter((m) => {
+      const matchRegion =
+        selectedRegion === 'Semua' ||
+        m.island === selectedRegion ||
+        m.region.toLowerCase().includes(selectedRegion.toLowerCase());
+      if (!matchRegion) return false;
+      if (!q) return true;
+      return (
+        m.name.toLowerCase().includes(q) ||
+        m.region.toLowerCase().includes(q) ||
+        m.basecamps.some((bc) => bc.name.toLowerCase().includes(q)) ||
+        m.routes.some((rt) => rt.name.toLowerCase().includes(q))
+      );
     });
-  }, [search, selectedRegion]);
+  }, [mountains, search, selectedRegion]);
 
-  const markers = useMemo(() => {
-    const result: any[] = [];
-    filteredMountains.forEach(m => {
-      // Mountain marker
-      result.push({
-        id: `mountain-${m.id}`,
-        coordinate: { latitude: m.lat, longitude: m.lng },
-        title: m.name,
-        type: 'mountain',
-        difficulty: m.difficulty,
-      });
-      // Basecamp markers
-      m.basecamps?.forEach(bc => {
-        result.push({
-          id: `basecamp-${bc.id}`,
-          coordinate: { latitude: bc.lat, longitude: bc.lng },
-          title: bc.name,
-          type: 'restpost',
+  const markers = useMemo<MapMarker[]>(() => {
+    const list: MapMarker[] = [];
+    filteredMountains.forEach((m) => {
+      if (showMountainsLayer) {
+        list.push({
+          id: `mountain:${m.id}`,
+          coordinate: { latitude: m.lat, longitude: m.lng },
+          title: m.name,
+          type: 'mountain',
+          difficulty: m.difficulty,
         });
-      });
+      }
+      if (showBasecampsLayer) {
+        m.basecamps.forEach((bc) => {
+          list.push({
+            id: `basecamp:${m.id}:${bc.id}`,
+            coordinate: { latitude: bc.lat, longitude: bc.lng },
+            title: bc.name,
+            type: 'restpost',
+          });
+        });
+      }
     });
-    return result;
-  }, [filteredMountains]);
+    return list;
+  }, [filteredMountains, showMountainsLayer, showBasecampsLayer]);
 
-  const handleLayerToggle = useCallback((layerId: string) => {
-    setActiveLayers(prev => {
-      const next = new Set(prev);
-      if (next.has(layerId)) next.delete(layerId);
-      else next.add(layerId);
-      return next;
-    });
-  }, []);
-
-  const handleMarkerPress = useCallback((id: string) => {
-    const mountainId = id.replace('mountain-', '').replace('basecamp-', '');
-    const mountain = MOUNTAINS.find(m => m.id === mountainId || m.basecamps?.some(bc => bc.id === mountainId));
-    if (mountain) {
-      setSelectedMountain(mountain);
-      setShowCard(true);
-      Animated.timing(cardHeight, { toValue: 1, duration: 300, useNativeDriver: true }).start();
-    }
-  }, []);
-
-  const handleCloseCard = useCallback(() => {
-    Animated.timing(cardHeight, { toValue: 0, duration: 250, useNativeDriver: true }).start(() => {
-      setShowCard(false);
-      setSelectedMountain(null);
+  const handleSelectMountain = useCallback((mountain: Mountain, basecampId?: string) => {
+    setSelectedMountain(mountain);
+    setExpandedBasecampId(basecampId ?? null);
+    setCamera({
+      center: { latitude: mountain.lat, longitude: mountain.lng },
+      zoom: 10.5,
     });
   }, []);
 
-  return (
-    <View style={styles.container}>
-      <MapViewComponent
-        centerCoordinate={{ latitude: -6.9, longitude: 110.5 }}
-        zoomLevel={5}
-        style={StyleSheet.absoluteFillObject}
-        markers={markers}
-        onMarkerPress={handleMarkerPress}
-        showUserLocation
-        showBreadcrumb={false}
-      />
+  const handleMarkerPress = useCallback(
+    (markerId: string) => {
+      const [, mountainId, basecampId] = markerId.split(':');
+      const found = mountains.find((m) => m.id === mountainId);
+      if (found) {
+        handleSelectMountain(found, basecampId);
+      }
+    },
+    [mountains, handleSelectMountain],
+  );
 
-      {/* Top Overlay Controls */}
-      <View style={styles.topOverlay}>
-        <SearchBar
-          value={search}
-          onChangeText={setSearch}
-          placeholder="Cari gunung, basecamp, rute..."
-        />
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipContainer}
-          style={styles.chipScroll}
-        >
-          {REGIONS.map(region => (
-            <RegionChip
-              key={region}
-              label={region}
-              active={selectedRegion === region}
-              onPress={() => setSelectedRegion(region)}
-            />
-          ))}
-        </ScrollView>
-      </View>
+  const handleResetView = useCallback(() => {
+    setSelectedMountain(null);
+    setExpandedBasecampId(null);
+    setCamera({ center: INDONESIA_CENTER, zoom: INDONESIA_ZOOM });
+  }, []);
 
-      {/* Mountain Detail Card - Animated Bottom Sheet */}
-      {showCard && selectedMountain && (
-        <Animated.View
-          style={[
-            styles.mountainCard,
-            {
-              transform: [{ translateY: cardHeight.interpolate({
-                inputRange: [0, 1],
-                outputRange: [300, 0],
-              })}],
-            },
-          ]}
-        >
-          <TouchableOpacity
-            style={styles.closeCard}
-            onPress={handleCloseCard}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+  const clearFilters = useCallback(() => {
+    setSearch('');
+    setSelectedRegion('Semua');
+  }, []);
+
+  const renderBasecampRow = (bc: Basecamp) => {
+    const expanded = expandedBasecampId === bc.id;
+    return (
+      <TouchableOpacity
+        key={bc.id}
+        style={[
+          styles.basecampCard,
+          { backgroundColor: colors.muted, borderColor: colors.borderLight },
+        ]}
+        activeOpacity={0.78}
+        onPress={() => setExpandedBasecampId(expanded ? null : bc.id)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+      >
+        <View style={styles.basecampHeader}>
+          <View
+            style={[
+              styles.basecampIcon,
+              { backgroundColor: colors.primaryFaded },
+            ]}
           >
-            <Ionicons name="chevron-down" size={28} color={Colors.textSecondary} />
-          </TouchableOpacity>
-
-          <View style={styles.cardHeader}>
-            <View style={styles.cardTitleWrapper}>
-              <Text style={styles.mountainName}>{selectedMountain.name}</Text>
-              <View style={styles.mountainMeta}>
-                <Icon name="map-marker" size={13} color={Colors.textTertiary} />
-                <Text style={styles.mountainRegion}>{selectedMountain.region}</Text>
-                <Text style={styles.mountainMetaDot}>&bull;</Text>
-                <Icon name="update" size={13} color={Colors.textTertiary} />
-                <Text style={styles.mountainRegion}>Diperbarui {selectedMountain.lastUpdated}</Text>
-              </View>
-            </View>
-            <WeatherBadge weather={selectedMountain.weather} temp={selectedMountain.temp} />
+            <Icon name="tent" size={16} color={colors.primary} />
           </View>
-
-          <DifficultyBadge level={selectedMountain.difficulty} size="lg" />
-
-          <View style={styles.cardStats}>
-            <StatItem icon="terrain" label="Ketinggian" value={`${selectedMountain.elevation} mdpl`} color={Colors.primary} />
-            <StatItem icon="map-marker-path" label="Rute Resmi" value={`${selectedMountain.routes} rute`} color={Colors.info} />
-            <StatItem icon="shield-check" label="Level" value={`${selectedMountain.difficulty}/10`} color={getDifficultyConfig(selectedMountain.difficulty).color} />
+          <View style={styles.basecampTitleWrap}>
+            <Text style={[Typography.subtitle2, { color: colors.text }]}>
+              {bc.name}
+            </Text>
+            <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+              {formatElevationMdpl(bc.elevation)} · {bc.facilities.length} fasilitas
+            </Text>
           </View>
-
-          {/* Basecamps */}
-          {selectedMountain.basecamps && selectedMountain.basecamps.length > 0 && (
-            <View style={styles.basecampsSection}>
-              <View style={styles.basecampsHeader}>
-                <View style={styles.basecampsHeaderLeft}>
-                  <Icon name="tent" size={18} color={Colors.info} />
-                  <Text style={styles.basecampsTitle}>Basecamp ({selectedMountain.basecamps.length})</Text>
-                </View>
-              </View>
-              <View style={styles.basecampsList}>
-                {selectedMountain.basecamps.map(bc => (
-                  <BasecampRow
-                    key={bc.id}
-                    basecamp={bc}
-                    onPress={() => navigation.navigate('BasecampDetail', { basecamp: bc, mountain: selectedMountain })}
-                  />
+          <Icon
+            name={expanded ? 'chevron-up' : 'chevron-down'}
+            size={20}
+            color={colors.textSecondary}
+          />
+        </View>
+        {expanded ? (
+          <View style={[styles.basecampDetail, { borderTopColor: colors.border }]}>
+            <Text style={[Typography.monoSm, { color: colors.textTertiary }]}>
+              Koordinat: {formatCoords(bc.lat, bc.lng)}
+            </Text>
+            {bc.facilities.length > 0 ? (
+              <View style={styles.facilityWrap}>
+                {bc.facilities.map((fac) => (
+                  <View
+                    key={fac}
+                    style={[
+                      styles.facilityTag,
+                      {
+                        backgroundColor: colors.surface,
+                        borderColor: colors.border,
+                      },
+                    ]}
+                  >
+                    <Text style={[Typography.caption, { color: colors.text }]}>
+                      {fac}
+                    </Text>
+                  </View>
                 ))}
               </View>
-            </View>
-          )}
-
-          <View style={styles.cardActions}>
-            <Button
-              title="Detail & Rute"
-              icon="map-marker"
-              onPress={() => navigation.navigate('MountainDetail', { mountain: selectedMountain })}
-              style={styles.detailBtn}
-            />
-            <Button
-              title="Peta Offline"
-              variant="outline"
-              icon="download"
-              onPress={() => navigation.navigate('OfflineMapManager')}
-              style={styles.offlineBtn}
-            />
+            ) : null}
           </View>
-        </Animated.View>
-      )}
-
-      {/* Layer Toggle Button */}
-      <TouchableOpacity
-        style={[styles.layersToggleBtn, { bottom: showCard ? 220 : 24 }]}
-        onPress={() => setShowLayerPanel(true)}
-        activeOpacity={0.7}
-      >
-        <View style={styles.layersToggleBtnInner}>
-          <Icon name="layers" size={22} color={Colors.text} />
-          {activeLayers.size > 2 && (
-            <View style={styles.layersBadge}>
-              <Text style={styles.layersBadgeText}>{activeLayers.size}</Text>
-            </View>
-          )}
-        </View>
+        ) : null}
       </TouchableOpacity>
+    );
+  };
 
-      {/* Quick Actions */}
-      <View style={[styles.quickActions, { bottom: showCard ? 220 : 24 }]}>
-        <QuickActionBtn
-          icon="map-outline"
-          label="Offline Map"
-          color={Colors.primary}
-          bg={Colors.primaryFaded}
-          onPress={() => navigation.navigate('OfflineMapManager')}
-        />
-        <QuickActionBtn
-          icon="map-marker-check"
-          label="Check-in/Out"
-          color={Colors.info}
-          bg={Colors.infoFaded}
-          onPress={() => navigation.navigate('CheckInOut')}
-        />
-        <QuickActionBtn
-          icon="alert-circle"
-          label="Darurat"
-          color={Colors.danger}
-          bg={Colors.dangerFaded}
-          onPress={() => navigation.navigate('Emergency')}
-          badge={0}
-        />
+  const renderListItem = ({ item }: { item: Mountain }) => (
+    <Card
+      style={[styles.listCard, numColumns > 1 && styles.listCardGrid]}
+      onPress={() => navigation.navigate('MountainDetail', { mountain: item })}
+      accessibilityLabel={`Detail ${item.name}`}
+    >
+      <View style={styles.listCardTop}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text
+            style={[Typography.h4, { color: colors.text }]}
+            numberOfLines={1}
+          >
+            {item.name}
+          </Text>
+          <Text
+            style={[Typography.caption, { color: colors.textSecondary, marginTop: 2 }]}
+            numberOfLines={1}
+          >
+            {item.region}
+          </Text>
+        </View>
+        <View style={styles.listElevBox}>
+          <Text style={[Typography.elevationMd, { color: colors.primary }]}>
+            {item.elevation.toLocaleString('id-ID')}
+          </Text>
+          <Text style={[Typography.monoSm, { color: colors.textTertiary }]}>
+            mdpl
+          </Text>
+        </View>
       </View>
 
-      {/* SOS Button */}
-      <SOSButton />
+      <DifficultyMeter level={item.difficulty} variant="meter" style={{ marginTop: Spacing.ms }} />
 
-      {/* Layer Panel Modal */}
-      {showLayerPanel && (
-        <TouchableOpacity style={styles.modalOverlay} onPress={() => setShowLayerPanel(false)} activeOpacity={1}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalHandle} />
-            <Text style={styles.modalTitle}>Layer Peta</Text>
-            <Text style={styles.modalSubtitle}>Aktifkan/nonaktifkan layer untuk customisasi tampilan</Text>
-            <View style={styles.modalLayersList}>
-              {LAYER_OPTIONS.map(layer => (
+      <View
+        style={[
+          styles.listCardFooter,
+          { borderTopColor: colors.borderLight },
+        ]}
+      >
+        <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+          {item.routes.length} rute · {item.basecamps.length} basecamp
+        </Text>
+        <TouchableOpacity
+          onPress={() => {
+            setViewMode('map');
+            handleSelectMountain(item);
+          }}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 6 }}
+          style={styles.pinLink}
+          accessibilityRole="button"
+          accessibilityLabel={`Tampilkan ${item.name} di peta`}
+        >
+          <Icon name="map-marker-outline" size={15} color={colors.primary} />
+          <Text style={[Typography.buttonSmall, { color: colors.primary }]}>
+            Di peta
+          </Text>
+        </TouchableOpacity>
+      </View>
+    </Card>
+  );
+
+  const layerHiddenCount =
+    (showMountainsLayer ? 0 : 1) + (showBasecampsLayer ? 0 : 1);
+
+  return (
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      {viewMode === 'map' ? (
+        <View style={styles.mapStage}>
+          <MapViewComponent
+            centerCoordinate={camera.center}
+            zoomLevel={camera.zoom}
+            style={StyleSheet.absoluteFill}
+            markers={markers}
+            onMarkerPress={handleMarkerPress}
+            showUserLocation
+            showBreadcrumb={false}
+          />
+
+          {/* Floating Search + Mode Toggle + Regions */}
+          <View
+            style={[
+              styles.topOverlay,
+              { top: insets.top + Spacing.ms },
+            ]}
+          >
+            <View style={styles.searchRow}>
+              <SearchBar
+                value={search}
+                onChangeText={setSearch}
+                placeholder="Cari gunung, basecamp, jalur..."
+                elevated
+                style={styles.searchFlex}
+              />
+              <TouchableOpacity
+                style={[
+                  styles.modeBtn,
+                  {
+                    backgroundColor: colors.surfaceElevated,
+                    borderColor: colors.borderStrong,
+                  },
+                  Shadows.md,
+                ]}
+                activeOpacity={0.8}
+                onPress={() => setViewMode('list')}
+                accessibilityRole="button"
+                accessibilityLabel="Ubah ke tampilan daftar"
+              >
+                <Icon
+                  name="format-list-bulleted"
+                  size={20}
+                  color={colors.text}
+                />
+                <Text style={[Typography.buttonSmall, { color: colors.text }]}>
+                  Daftar
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chipRow}
+            >
+              {MOUNTAIN_REGIONS.map((region) => (
+                <Chip
+                  key={region}
+                  label={region}
+                  active={selectedRegion === region}
+                  elevated
+                  onPress={() => setSelectedRegion(region)}
+                />
+              ))}
+            </ScrollView>
+
+            {filteredMountains.length === 0 ? (
+              <View
+                style={[
+                  styles.noMatchBar,
+                  {
+                    backgroundColor: colors.surfaceElevated,
+                    borderColor: colors.border,
+                  },
+                  Shadows.md,
+                ]}
+              >
+                <Text style={[Typography.caption, { color: colors.text, flex: 1 }]}>
+                  Tidak ada gunung cocok dengan filter saat ini.
+                </Text>
                 <TouchableOpacity
-                  key={layer.id}
-                  style={styles.modalLayerRow}
-                  onPress={() => handleLayerToggle(layer.id)}
-                  activeOpacity={0.7}
+                  onPress={clearFilters}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 6 }}
                 >
-                  <View style={[{ backgroundColor: layer.color }, styles.modalLayerIcon]}>
-                    <Icon name={layer.icon} size={20} color={Colors.textInverse} />
+                  <Text style={[Typography.buttonSmall, { color: colors.primary }]}>
+                    Reset
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
+          </View>
+
+          {/* Bottom-left source tag */}
+          {!selectedMountain ? (
+            <View
+              style={[
+                styles.sourcePill,
+                {
+                  backgroundColor: colors.surfaceElevated,
+                  borderColor: colors.border,
+                },
+                Shadows.sm,
+              ]}
+            >
+              <Text style={[Typography.monoSm, { color: colors.textSecondary }]}>
+                {filteredMountains.length} gunung ·{' '}
+                {source === 'api' ? 'OSM + server' : 'OSM + katalog lokal'}
+              </Text>
+            </View>
+          ) : null}
+
+          {/* Floating Map Controls (shifted/hidden when detail card open) */}
+          {!selectedMountain ? (
+            <>
+              <View style={styles.mapControls}>
+                <TouchableOpacity
+                  style={[
+                    styles.controlBtn,
+                    {
+                      backgroundColor: colors.surfaceElevated,
+                      borderColor: colors.borderStrong,
+                    },
+                    Shadows.md,
+                  ]}
+                  activeOpacity={0.8}
+                  onPress={() => setShowLayerSheet(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Pengaturan layer peta"
+                >
+                  <Icon name="layers-outline" size={22} color={colors.text} />
+                  {layerHiddenCount > 0 ? (
+                    <View
+                      style={[
+                        styles.controlDot,
+                        { backgroundColor: colors.accent },
+                      ]}
+                    />
+                  ) : null}
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.controlBtn,
+                    {
+                      backgroundColor: colors.surfaceElevated,
+                      borderColor: colors.borderStrong,
+                    },
+                    Shadows.md,
+                  ]}
+                  activeOpacity={0.8}
+                  onPress={handleResetView}
+                  accessibilityRole="button"
+                  accessibilityLabel="Pusatkan ulang peta"
+                >
+                  <Icon name="crosshairs-gps" size={21} color={colors.text} />
+                </TouchableOpacity>
+              </View>
+
+              <SOSButton
+                variant="floating"
+                style={styles.mapSos}
+                onPress={() => navigation.navigate('Emergency')}
+              />
+            </>
+          ) : null}
+
+          {/* Anchored Mountain Summary Sheet */}
+          {selectedMountain ? (
+            <View
+              style={[
+                styles.sheet,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                },
+                Shadows.lg,
+              ]}
+            >
+              <View style={styles.sheetHeader}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text
+                    style={[Typography.h3, { color: colors.text }]}
+                    numberOfLines={1}
+                  >
+                    {selectedMountain.name}
+                  </Text>
+                  <Text
+                    style={[
+                      Typography.caption,
+                      { color: colors.textSecondary, marginTop: 2 },
+                    ]}
+                  >
+                    {selectedMountain.region} ·{' '}
+                    {formatCoords(selectedMountain.lat, selectedMountain.lng)}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => setSelectedMountain(null)}
+                  style={[styles.closeBtn, { backgroundColor: colors.muted }]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Tutup ringkasan gunung"
+                >
+                  <Icon name="close" size={20} color={colors.text} />
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView
+                style={styles.sheetScroll}
+                contentContainerStyle={styles.sheetBody}
+                showsVerticalScrollIndicator={false}
+              >
+                <View
+                  style={[
+                    styles.sheetMetrics,
+                    { borderColor: colors.borderLight },
+                  ]}
+                >
+                  <View style={styles.sheetMetricItem}>
+                    <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+                      Ketinggian
+                    </Text>
+                    <Text style={[styles.sheetMetricVal, { color: colors.primary }]}>
+                      {formatElevationMdpl(selectedMountain.elevation)}
+                    </Text>
                   </View>
-                  <Text style={styles.modalLayerLabel}>{layer.label}</Text>
                   <View
                     style={[
-                      styles.modalLayerSwitch,
-                      activeLayers.has(layer.id) && styles.modalLayerSwitchOn,
-                      { backgroundColor: activeLayers.has(layer.id) ? layer.color : Colors.border },
+                      styles.metricSep,
+                      { backgroundColor: colors.borderLight },
                     ]}
                   />
-                </TouchableOpacity>
-              ))}
+                  <View style={styles.sheetMetricItem}>
+                    <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+                      Rute
+                    </Text>
+                    <Text style={[styles.sheetMetricVal, { color: colors.text }]}>
+                      {selectedMountain.routes.length} jalur
+                    </Text>
+                  </View>
+                  <View
+                    style={[
+                      styles.metricSep,
+                      { backgroundColor: colors.borderLight },
+                    ]}
+                  />
+                  <View style={styles.sheetMetricItem}>
+                    <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+                      Basecamp
+                    </Text>
+                    <Text style={[styles.sheetMetricVal, { color: colors.text }]}>
+                      {selectedMountain.basecamps.length} pos
+                    </Text>
+                  </View>
+                </View>
+
+                <DifficultyMeter
+                  level={selectedMountain.difficulty}
+                  variant="full"
+                />
+
+                {selectedMountain.basecamps.length > 0 ? (
+                  <View style={styles.basecampList}>
+                    <Text style={[Typography.label, { color: colors.text }]}>
+                      Basecamp terdekat
+                    </Text>
+                    {selectedMountain.basecamps.map(renderBasecampRow)}
+                  </View>
+                ) : null}
+              </ScrollView>
+
+              <View
+                style={[
+                  styles.sheetActions,
+                  { borderTopColor: colors.borderLight },
+                ]}
+              >
+                <Button
+                  title="Check-In"
+                  variant="outline"
+                  icon="map-marker-check-outline"
+                  onPress={() =>
+                    navigation.navigate('CheckInOut', {
+                      mode: 'checkin',
+                      mountainId: selectedMountain.id,
+                      routeName: selectedMountain.routes[0]?.name,
+                    })
+                  }
+                />
+                <Button
+                  title="Detail & Rute"
+                  icon="routes"
+                  onPress={() =>
+                    navigation.navigate('MountainDetail', {
+                      mountain: selectedMountain,
+                    })
+                  }
+                  style={{ flex: 1 }}
+                />
+              </View>
             </View>
-            <TouchableOpacity style={styles.modalCloseBtn} onPress={() => setShowLayerPanel(false)} activeOpacity={0.7}>
-              <Text style={styles.modalCloseBtnText}>Tutup</Text>
-            </TouchableOpacity>
+          ) : null}
+        </View>
+      ) : (
+        <View style={styles.listStage}>
+          <View
+            style={[
+              styles.listHeader,
+              {
+                paddingTop: insets.top + Spacing.ms,
+                backgroundColor: colors.surface,
+                borderBottomColor: colors.borderLight,
+              },
+            ]}
+          >
+            <View style={styles.listHeaderTop}>
+              <View>
+                <Text style={[Typography.h3, { color: colors.text }]}>
+                  Peta & Direktori
+                </Text>
+                <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+                  {filteredMountains.length} gunung ·{' '}
+                  {source === 'api' ? 'Data server' : 'Katalog lokal'}
+                </Text>
+              </View>
+              <Button
+                title="Peta"
+                icon="map-outline"
+                variant="outline"
+                size="sm"
+                onPress={() => setViewMode('map')}
+              />
+            </View>
+            <SearchBar
+              value={search}
+              onChangeText={setSearch}
+              placeholder="Cari gunung, basecamp, jalur..."
+            />
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chipRow}
+            >
+              {MOUNTAIN_REGIONS.map((region) => (
+                <Chip
+                  key={region}
+                  label={region}
+                  active={selectedRegion === region}
+                  onPress={() => setSelectedRegion(region)}
+                />
+              ))}
+            </ScrollView>
           </View>
-        </TouchableOpacity>
+
+          <FlatList
+            key={`cols-${numColumns}`}
+            data={filteredMountains}
+            keyExtractor={(item) => item.id}
+            numColumns={numColumns}
+            renderItem={renderListItem}
+            contentContainerStyle={styles.listContent}
+            columnWrapperStyle={numColumns > 1 ? styles.columnWrap : undefined}
+            showsVerticalScrollIndicator={false}
+            ListEmptyComponent={
+              <EmptyState
+                icon="map-search-outline"
+                title="Gunung tidak ditemukan"
+                message="Ubah kata kunci pencarian atau pilih wilayah lain."
+                actionLabel="Reset filter"
+                onAction={clearFilters}
+              />
+            }
+          />
+        </View>
       )}
+
+      {/* Layer Controls & Legend Sheet */}
+      <BottomSheetModal
+        visible={showLayerSheet}
+        onClose={() => setShowLayerSheet(false)}
+        title="Layer & legenda peta"
+        subtitle="Atur penanda yang ditampilkan di peta OpenStreetMap"
+      >
+        <View style={styles.layerList}>
+          <View
+            style={[
+              styles.layerRow,
+              { borderBottomColor: colors.borderLight },
+            ]}
+          >
+            <View
+              style={[
+                styles.layerIconBox,
+                { backgroundColor: colors.secondaryFaded },
+              ]}
+            >
+              <Icon name="terrain" size={20} color={colors.secondary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[Typography.subtitle2, { color: colors.text }]}>
+                Penanda gunung
+              </Text>
+              <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+                Warna pin mengikuti tingkat kesulitan (1-10)
+              </Text>
+            </View>
+            <Switch
+              value={showMountainsLayer}
+              onValueChange={setShowMountainsLayer}
+              trackColor={{ false: colors.border, true: colors.primary }}
+              thumbColor="#FFFFFF"
+              accessibilityLabel="Tampilkan penanda gunung"
+            />
+          </View>
+
+          <View style={styles.layerRow}>
+            <View
+              style={[
+                styles.layerIconBox,
+                { backgroundColor: colors.primaryFaded },
+              ]}
+            >
+              <Icon name="tent" size={20} color={colors.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[Typography.subtitle2, { color: colors.text }]}>
+                Pos basecamp
+              </Text>
+              <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+                Titik awal jalur dan fasilitas dasar
+              </Text>
+            </View>
+            <Switch
+              value={showBasecampsLayer}
+              onValueChange={setShowBasecampsLayer}
+              trackColor={{ false: colors.border, true: colors.primary }}
+              thumbColor="#FFFFFF"
+              accessibilityLabel="Tampilkan pos basecamp"
+            />
+          </View>
+        </View>
+
+        <View
+          style={[
+            styles.legendBox,
+            { backgroundColor: colors.muted, borderColor: colors.borderLight },
+          ]}
+        >
+          <Text style={[Typography.label, { color: colors.text, marginBottom: Spacing.sm }]}>
+            Legenda warna kesulitan
+          </Text>
+          <View style={styles.legendGrid}>
+            {[
+              { level: 2, range: '1-3' },
+              { level: 5, range: '4-6' },
+              { level: 7, range: '7-8' },
+              { level: 9, range: '9-10' },
+            ].map((item) => {
+              const st = getDifficultyStyle(item.level, colors);
+              return (
+                <View key={item.range} style={styles.legendItem}>
+                  <View style={[styles.legendDot, { backgroundColor: st.bar }]} />
+                  <Text style={[Typography.caption, { color: colors.text }]}>
+                    {st.label} ({item.range})
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
+        </View>
+      </BottomSheetModal>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  mapStage: { flex: 1, position: 'relative' },
   topOverlay: {
     position: 'absolute',
-    top: 48,
     left: Spacing.screenPadding,
     right: Spacing.screenPadding,
     gap: Spacing.sm,
+    zIndex: 20,
+  },
+  searchRow: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    alignItems: 'center',
+  },
+  searchFlex: {
+    flex: 1,
+  },
+  modeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 46,
+    paddingHorizontal: Spacing.ms,
+    borderRadius: BorderRadius.sm,
+    borderWidth: 1,
+    gap: 6,
+  },
+  chipRow: {
+    gap: Spacing.sm,
+    paddingRight: Spacing.sm,
+    paddingVertical: 2,
+  },
+  noMatchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.ms,
+    paddingVertical: Spacing.sm,
+    borderRadius: BorderRadius.sm,
+    borderWidth: 1,
+    gap: Spacing.sm,
+  },
+  sourcePill: {
+    position: 'absolute',
+    bottom: Spacing.md,
+    left: Spacing.screenPadding,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: BorderRadius.xs,
+    borderWidth: 1,
     zIndex: 10,
   },
-  chipScroll: { flexGrow: 0 },
-  chipContainer: { gap: Spacing.sm, paddingRight: Spacing.md, paddingBottom: Spacing.xs },
-  regionChip: {
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderRadius: BorderRadius.round,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    ...Shadows.sm,
-  },
-  regionChipActive: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
-  },
-  regionChipText: { ...Typography.body2, color: Colors.text, fontWeight: '500' },
-  regionChipTextActive: { color: Colors.textInverse, fontWeight: '700' },
-
-  mountainCard: {
+  mapControls: {
     position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    padding: Spacing.md,
-    paddingBottom: Spacing.xl + 24,
-    borderTopLeftRadius: BorderRadius.xl,
-    borderTopRightRadius: BorderRadius.xl,
-    backgroundColor: Colors.surface,
-    maxHeight: '75%',
-    ...Shadows.xl,
+    right: Spacing.md + 4,
+    bottom: Spacing.md + 74,
+    gap: Spacing.sm,
+    zIndex: 20,
   },
-  closeCard: { position: 'absolute', top: 8, right: 8, zIndex: 1, padding: 4 },
-  cardHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: Spacing.sm },
-  cardTitleWrapper: { flex: 1, gap: 4 },
-  mountainName: { ...Typography.h4, color: Colors.text, fontWeight: '800' },
-  mountainMeta: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  mountainRegion: { ...Typography.caption, color: Colors.textSecondary },
-  mountainMetaDot: { ...Typography.caption, color: Colors.textTertiary },
-  weatherBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: BorderRadius.round,
-  },
-  weatherIcon: { marginTop: 1 },
-  weatherText: { ...Typography.caption, fontWeight: '600' },
-
-  difficultyBadge: {
-    alignSelf: 'flex-start',
-    marginBottom: Spacing.md,
-  },
-
-  cardStats: { flexDirection: 'row', gap: Spacing.lg, marginBottom: Spacing.md, paddingVertical: Spacing.sm, borderTopWidth: 1, borderBottomWidth: 1, borderColor: Colors.borderLight },
-  statItem: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, flex: 1 },
-  statTextWrapper: { gap: 1 },
-  statValue: { ...Typography.body2, color: Colors.text, fontWeight: '700' },
-  statLabel: { ...Typography.caption, color: Colors.textSecondary },
-
-  basecampsSection: { marginBottom: Spacing.md },
-  basecampsHeader: { marginBottom: Spacing.sm },
-  basecampsHeaderLeft: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
-  basecampsTitle: { ...Typography.subtitle2, color: Colors.text, fontWeight: '700' },
-  basecampsList: { gap: Spacing.sm, maxHeight: 200 },
-
-  basecampRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
-    padding: Spacing.md,
-    backgroundColor: Colors.muted,
-    borderRadius: BorderRadius.lg,
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-  },
-  basecampIconWrapper: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: Colors.infoFaded,
-    justifyContent: 'center',
-    alignItems: 'center',
-    flexShrink: 0,
-  },
-  basecampInfo: { flex: 1, gap: 4, minWidth: 0 },
-  basecampName: { ...Typography.body1, color: Colors.text, fontWeight: '600' },
-  basecampMeta: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  basecampMetaText: { ...Typography.caption, color: Colors.textSecondary },
-  basecampMetaDot: { ...Typography.caption, color: Colors.textTertiary },
-  basecampFacilities: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
-  facilityTag: { backgroundColor: Colors.surface, paddingHorizontal: 8, paddingVertical: 2, borderRadius: BorderRadius.sm, borderWidth: 1, borderColor: Colors.borderLight },
-  facilityText: { ...Typography.caption, color: Colors.textSecondary, fontSize: 10 },
-  facilityTagMore: { backgroundColor: Colors.primaryFaded, paddingHorizontal: 8, paddingVertical: 2, borderRadius: BorderRadius.sm },
-  facilityTextMore: { ...Typography.caption, color: Colors.primary, fontSize: 10, fontWeight: '600' },
-
-  cardActions: { flexDirection: 'row', gap: Spacing.sm },
-  detailBtn: { flex: 1 },
-  offlineBtn: { flex: 1 },
-
-  layerToggle: {
-    flexDirection: 'row',
-    gap: Spacing.xs,
-    flexWrap: 'wrap',
-  },
-  layerBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-  },
-  layerBtnActive: {
-    backgroundColor: Colors.primaryFaded,
-    borderColor: Colors.primary,
-  },
-
-  layersToggleBtn: {
-    position: 'absolute',
-    right: Spacing.screenPadding,
-    bottom: 24,
-    zIndex: 5,
-  },
-  layersToggleBtnInner: {
+  controlBtn: {
     width: 48,
     height: 48,
-    borderRadius: 24,
-    backgroundColor: Colors.surface,
-    justifyContent: 'center',
-    alignItems: 'center',
+    borderRadius: BorderRadius.sm,
     borderWidth: 1,
-    borderColor: Colors.borderLight,
-    ...Shadows.md,
-  },
-  layersBadge: {
-    position: 'absolute',
-    top: 2,
-    right: 2,
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: Colors.danger,
-    justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 4,
+    justifyContent: 'center',
+    position: 'relative',
   },
-  layersBadgeText: { ...Typography.caption, color: Colors.textInverse, fontWeight: '700', fontSize: 10 },
-
-  quickActions: {
+  controlDot: {
     position: 'absolute',
-    left: Spacing.screenPadding,
-    right: Spacing.screenPadding,
-    bottom: 24,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    zIndex: 5,
+    top: 8,
+    right: 8,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
   },
-  quickActionBtn: {
+  mapSos: {
+    bottom: Spacing.md,
+    right: Spacing.md,
+  },
+  sheet: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderTopLeftRadius: BorderRadius.lg,
+    borderTopRightRadius: BorderRadius.lg,
+    borderTopWidth: 1,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    maxHeight: '60%',
+    zIndex: 30,
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.screenPadding,
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.sm,
+    gap: Spacing.sm,
+  },
+  closeBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: BorderRadius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetScroll: {
+    flexGrow: 0,
+  },
+  sheetBody: {
+    paddingHorizontal: Spacing.screenPadding,
+    paddingBottom: Spacing.md,
+    gap: Spacing.md,
+  },
+  sheetMetrics: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: Spacing.sm,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    gap: Spacing.sm,
+  },
+  sheetMetricItem: {
     flex: 1,
+  },
+  sheetMetricVal: {
+    ...FontStyle.bold,
+    fontSize: 14,
+    lineHeight: 19,
+    marginTop: 2,
+    fontVariant: ['tabular-nums'],
+  },
+  metricSep: {
+    width: 1,
+    height: 26,
+  },
+  basecampList: {
+    gap: Spacing.sm,
+  },
+  basecampCard: {
+    borderRadius: BorderRadius.sm,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  basecampHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: Spacing.ms,
+    gap: Spacing.sm,
+    minHeight: 54,
+  },
+  basecampIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: BorderRadius.xs,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  basecampTitleWrap: {
+    flex: 1,
+    minWidth: 0,
+  },
+  basecampDetail: {
+    padding: Spacing.ms,
+    paddingTop: Spacing.sm,
+    borderTopWidth: 1,
+    gap: Spacing.sm,
+  },
+  facilityWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  facilityTag: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: BorderRadius.xs,
+    borderWidth: 1,
+  },
+  sheetActions: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    padding: Spacing.screenPadding,
+    paddingTop: Spacing.ms,
+    borderTopWidth: 1,
+  },
+  listStage: { flex: 1 },
+  listHeader: {
+    paddingHorizontal: Spacing.screenPadding,
+    paddingBottom: Spacing.ms,
+    borderBottomWidth: 1,
+    gap: Spacing.ms,
+  },
+  listHeaderTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+  },
+  listContent: {
+    padding: Spacing.screenPadding,
+    paddingBottom: Spacing.xxl,
+    gap: Spacing.ms,
+  },
+  columnWrap: {
+    gap: Spacing.ms,
+  },
+  listCard: {
+    flex: 1,
+  },
+  listCardGrid: {
+    maxWidth: '50%',
+  },
+  listCardTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+  },
+  listElevBox: {
+    alignItems: 'flex-end',
+  },
+  listCardFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: Spacing.ms,
+    paddingTop: Spacing.sm,
+    borderTopWidth: 1,
+  },
+  pinLink: {
+    flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingVertical: Spacing.sm,
-    paddingHorizontal: Spacing.xs,
-    borderRadius: BorderRadius.round,
-    marginHorizontal: 4,
-    ...Shadows.md,
+    paddingVertical: 2,
   },
-  quickActionIconWrapper: {
-    position: 'relative',
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: Colors.surface,
-    justifyContent: 'center',
+  layerList: {
+    marginBottom: Spacing.md,
+  },
+  layerRow: {
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: Spacing.ms,
+    paddingVertical: Spacing.ms,
+    borderBottomWidth: 1,
+    borderBottomColor: 'transparent',
+  },
+  layerIconBox: {
+    width: 40,
+    height: 40,
+    borderRadius: BorderRadius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  legendBox: {
+    padding: Spacing.md,
+    borderRadius: BorderRadius.sm,
     borderWidth: 1,
-    borderColor: Colors.borderLight,
-    ...Shadows.sm,
   },
-  quickActionBadge: {
-    position: 'absolute',
-    top: -2,
-    right: -2,
-    minWidth: 16,
-    height: 16,
-    borderRadius: 8,
-    backgroundColor: Colors.danger,
-    justifyContent: 'center',
+  legendGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.ms,
+  },
+  legendItem: {
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 4,
+    gap: 6,
+    width: '46%',
   },
-  quickActionBadgeText: { ...Typography.caption, color: Colors.textInverse, fontWeight: '700', fontSize: 9 },
-  quickActionLabel: { ...Typography.caption, fontWeight: '600', textAlign: 'center' },
-
-  // Layer Panel Modal
-  modalOverlay: { flex: 1, backgroundColor: Colors.overlay, justifyContent: 'flex-end' },
-  modalContent: { backgroundColor: Colors.surface, borderTopLeftRadius: BorderRadius.xl, borderTopRightRadius: BorderRadius.xl, padding: Spacing.xl, paddingBottom: Spacing.xxxl, gap: Spacing.lg },
-  modalHandle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: Colors.border, marginBottom: Spacing.md },
-  modalTitle: { ...Typography.h3, color: Colors.text, fontWeight: '700', textAlign: 'center' },
-  modalSubtitle: { ...Typography.body2, color: Colors.textSecondary, textAlign: 'center' },
-  modalLayersList: { gap: Spacing.md },
-  modalLayerRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, padding: Spacing.md, backgroundColor: Colors.muted, borderRadius: BorderRadius.lg },
-  modalLayerIcon: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
-  modalLayerLabel: { flex: 1, ...Typography.body1, color: Colors.text, fontWeight: '500' },
-  modalLayerSwitch: { width: 44, height: 24, borderRadius: 12, justifyContent: 'center', paddingHorizontal: 2 },
-  modalLayerSwitchOn: { justifyContent: 'flex-end' },
-  modalCloseBtn: { backgroundColor: Colors.primary, paddingVertical: Spacing.md, borderRadius: BorderRadius.lg, alignItems: 'center', marginTop: Spacing.md },
-  modalCloseBtnText: { ...Typography.button, color: Colors.textInverse, fontWeight: '600' },
+  legendDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+  },
 });
 
 export default MapsScreen;

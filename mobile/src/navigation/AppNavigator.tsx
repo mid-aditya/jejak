@@ -1,18 +1,26 @@
 import React, { useEffect } from 'react';
 import { createStackNavigator } from '@react-navigation/stack';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { StyleSheet } from 'react-native';
+import {
+  createBottomTabNavigator,
+  BottomTabBarProps,
+} from '@react-navigation/bottom-tabs';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Icon from 'react-native-vector-icons/Ionicons';
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 
 import { useAppSelector, useAppDispatch } from '../shared/store';
-import { selectIsAuthenticated, setCredentials, DEV_MOCK_USER } from '../shared/store/slices/authSlice';
+import {
+  selectIsAuthenticated,
+  setCredentials,
+  DEV_MOCK_USER,
+} from '../shared/store/slices/authSlice';
 import { startNetworkMonitoring } from '../shared/store/slices/offlineSlice';
-import { Colors, Typography, Spacing, Shadows } from '../config/theme';
+import { useTheme } from '../config/ThemeContext';
+import { FontStyle, Spacing } from '../config/theme';
 import { featureFlags } from '../config/env';
 import OfflineIndicator from '../shared/components/OfflineIndicator';
+import LoadingScreen from '../shared/components/LoadingScreen';
 
-// Auth
 import LoginScreen from '../features/auth/LoginScreen';
 import RegisterScreen from '../features/auth/RegisterScreen';
 import VerifyEmailScreen from '../features/auth/VerifyEmailScreen';
@@ -21,107 +29,191 @@ import SettingsScreen from '../features/auth/SettingsScreen';
 import VerifyIdentityScreen from '../features/auth/VerifyIdentityScreen';
 import ProfileScreen from '../features/auth/ProfileScreen';
 
-// Dashboard
 import DashboardScreen from '../features/dashboard/DashboardScreen';
 
-// Maps
 import MapsScreen from '../features/maps/MapsScreen';
 import MountainDetailScreen from '../features/maps/MountainDetailScreen';
 import TripDetailScreen from '../features/maps/TripDetailScreen';
 
-// Emergency
 import EmergencyScreen from '../features/emergency/EmergencyScreen';
 import CheckInOutScreen from '../features/emergency/CheckInOutScreen';
 
-// Community
 import CommunityScreen from '../features/community/CommunityScreen';
-
-// Marketplace
 import MarketplaceScreen from '../features/marketplace/MarketplaceScreen';
 
-// Types
-import type { AuthStackParamList, MainTabParamList, RootStackParamList } from './types';
+import type {
+  AuthStackParamList,
+  MainTabParamList,
+  RootStackParamList,
+} from './types';
 
 const Stack = createStackNavigator<RootStackParamList>();
 const AuthStack = createStackNavigator<AuthStackParamList>();
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
-// ── Tab Icons ─────────────────────────────────────────────────────────────────
-const getTabIcon = (routeName: string, focused: boolean): string => {
-  const icons: Record<string, [string, string]> = {
-    Home: ['home', 'home-outline'],
-    Maps: ['map', 'map-outline'],
-    Community: ['account-group', 'account-group-outline'],
-    Marketplace: ['store', 'store-outline'],
-    Profile: ['person', 'person-outline'],
-  };
-  return icons[routeName]?.[focused ? 0 : 1] ?? 'help-circle';
+const TAB_CONFIG: Record<
+  keyof MainTabParamList,
+  { label: string; active: string; inactive: string }
+> = {
+  Home: {
+    label: 'Beranda',
+    active: 'compass',
+    inactive: 'compass-outline',
+  },
+  Maps: {
+    label: 'Peta',
+    active: 'map-marker-radius',
+    inactive: 'map-marker-radius-outline',
+  },
+  Community: {
+    label: 'Komunitas',
+    active: 'forum',
+    inactive: 'forum-outline',
+  },
+  Marketplace: {
+    label: 'Jual Beli',
+    active: 'storefront',
+    inactive: 'storefront-outline',
+  },
+  Profile: {
+    label: 'Profil',
+    active: 'account-circle',
+    inactive: 'account-circle-outline',
+  },
 };
 
-// ── Auth Stack ────────────────────────────────────────────────────────────────
-const AuthNavigator: React.FC = () => (
-  <AuthStack.Navigator
-    screenOptions={{
-      headerShown: false,
-      cardStyle: { backgroundColor: Colors.background },
-      animationEnabled: true,
-    }}
-  >
-    <AuthStack.Screen name="Login" component={LoginScreen} />
-    <AuthStack.Screen name="Register" component={RegisterScreen} />
-    <AuthStack.Screen name="VerifyEmail" component={VerifyEmailScreen} options={{ title: 'Verifikasi Email' }} />
-    <AuthStack.Screen name="ForgotPassword" component={ForgotPasswordScreen} options={{ title: 'Lupa Password' }} />
-  </AuthStack.Navigator>
-);
-
-// ── Main Tab Navigator ────────────────────────────────────────────────────────
-const TabNavigator: React.FC = () => {
+const CustomTabBar: React.FC<BottomTabBarProps> = ({
+  state,
+  descriptors,
+  navigation,
+}) => {
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const bottomPad = Math.max(insets.bottom, 8);
+
   return (
-  <Tab.Navigator
-    screenOptions={({ route }) => ({
-      tabBarIcon: ({ focused, color }) => (
-        <Icon name={getTabIcon(route.name, focused)} size={22} color={color} />
-      ),
-      tabBarActiveTintColor: Colors.primary,
-      tabBarInactiveTintColor: Colors.textTertiary,
-      tabBarStyle: {
-        backgroundColor: Colors.surface,
-        borderTopWidth: 0,
-        height: 56 + insets.bottom,
-        paddingTop: 8,
-        paddingBottom: insets.bottom > 0 ? insets.bottom : 8,
-        borderTopLeftRadius: 22,
-        borderTopRightRadius: 22,
-        ...Shadows.md,
-      },
-      tabBarLabelStyle: { fontSize: 11, fontWeight: '600', marginTop: 2 },
-      tabBarLabelPosition: 'below-icon',
-      tabBarItemStyle: { minWidth: 70, paddingHorizontal: 4 },
-      headerShown: true,
-      headerShadowVisible: false,
-      headerStyle: {
-        backgroundColor: Colors.surface,
-        elevation: 0,
-        shadowOpacity: 0,
-        borderBottomWidth: 1,
-        borderBottomColor: Colors.border,
-      },
-      headerTitleStyle: { ...Typography.subtitle1, color: Colors.text, fontWeight: '700' },
-    })}
-  >
-    <Tab.Screen name="Home" component={DashboardScreen} options={{ title: 'Beranda', headerShown: false }} />
-    <Tab.Screen name="Maps" component={MapsScreen} options={{ title: 'Peta' }} />
-    <Tab.Screen name="Community" component={CommunityScreen} options={{ title: 'Komunitas' }} />
-    <Tab.Screen name="Marketplace" component={MarketplaceScreen} options={{ title: 'Marketplace' }} />
-    <Tab.Screen name="Profile" component={ProfileScreen} options={{ title: 'Profil' }} />
-  </Tab.Navigator>
+    <View
+      style={[
+        styles.tabBar,
+        {
+          backgroundColor: colors.surface,
+          borderTopColor: colors.border,
+          paddingBottom: bottomPad,
+        },
+      ]}
+      accessibilityRole="tablist"
+    >
+      {state.routes.map((route, index) => {
+        const { options } = descriptors[route.key];
+        const isFocused = state.index === index;
+        const cfg = TAB_CONFIG[route.name as keyof MainTabParamList];
+        const color = isFocused ? colors.primary : colors.textTertiary;
+
+        const onPress = () => {
+          const event = navigation.emit({
+            type: 'tabPress',
+            target: route.key,
+            canPreventDefault: true,
+          });
+          if (!isFocused && !event.defaultPrevented) {
+            navigation.navigate(route.name as never);
+          }
+        };
+
+        const onLongPress = () => {
+          navigation.emit({
+            type: 'tabLongPress',
+            target: route.key,
+          });
+        };
+
+        return (
+          <TouchableOpacity
+            key={route.key}
+            accessibilityRole="tab"
+            accessibilityState={isFocused ? { selected: true } : {}}
+            accessibilityLabel={options.tabBarAccessibilityLabel ?? cfg.label}
+            testID={options.tabBarTestID}
+            onPress={onPress}
+            onLongPress={onLongPress}
+            activeOpacity={0.72}
+            style={styles.tabItem}
+          >
+            <View
+              style={[
+                styles.activeIndicator,
+                {
+                  backgroundColor: isFocused ? colors.primary : 'transparent',
+                },
+              ]}
+            />
+            <Icon
+              name={isFocused ? cfg.active : cfg.inactive}
+              size={22}
+              color={color}
+            />
+            <Text
+              style={[
+                styles.tabLabel,
+                isFocused ? FontStyle.bold : FontStyle.medium,
+                { color },
+              ]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.85}
+            >
+              {cfg.label}
+            </Text>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
   );
 };
 
-// ── Root Navigator ────────────────────────────────────────────────────────────
+const renderTabBar = (props: BottomTabBarProps) => <CustomTabBar {...props} />;
+
+const AuthNavigator: React.FC = () => {
+  const { colors, reduceMotion } = useTheme();
+  return (
+    <AuthStack.Navigator
+      screenOptions={{
+        headerShown: false,
+        cardStyle: { backgroundColor: colors.background },
+        animationEnabled: !reduceMotion,
+      }}
+    >
+      <AuthStack.Screen name="Login" component={LoginScreen} />
+      <AuthStack.Screen name="Register" component={RegisterScreen} />
+      <AuthStack.Screen name="VerifyEmail" component={VerifyEmailScreen} />
+      <AuthStack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
+    </AuthStack.Navigator>
+  );
+};
+
+const TabNavigator: React.FC = () => {
+  const { colors } = useTheme();
+  return (
+    <Tab.Navigator
+      tabBar={renderTabBar}
+      sceneContainerStyle={{ backgroundColor: colors.background }}
+      screenOptions={{
+        headerShown: false,
+        tabBarHideOnKeyboard: true,
+      }}
+    >
+      <Tab.Screen name="Home" component={DashboardScreen} />
+      <Tab.Screen name="Maps" component={MapsScreen} />
+      <Tab.Screen name="Community" component={CommunityScreen} />
+      <Tab.Screen name="Marketplace" component={MarketplaceScreen} />
+      <Tab.Screen name="Profile" component={ProfileScreen} />
+    </Tab.Navigator>
+  );
+};
+
 const AppNavigator: React.FC = () => {
   const dispatch = useAppDispatch();
+  const { colors, reduceMotion } = useTheme();
   const isAuthenticated = useAppSelector(selectIsAuthenticated);
   const isRehydrating = useAppSelector((s) => s.auth.isRehydrating);
   const hasUser = useAppSelector((s) => Boolean(s.auth.user));
@@ -132,7 +224,6 @@ const AppNavigator: React.FC = () => {
     dispatch(startNetworkMonitoring());
   }, [dispatch]);
 
-  // Dev-only: seed a mock session so screens render without the auth flow.
   useEffect(() => {
     if (bypassAuth && !isRehydrating && !hasUser) {
       dispatch(
@@ -144,15 +235,18 @@ const AppNavigator: React.FC = () => {
     }
   }, [bypassAuth, isRehydrating, hasUser, dispatch]);
 
-  if (isRehydrating || (bypassAuth && !hasUser)) return null;
+  if (isRehydrating || (bypassAuth && !hasUser)) {
+    return <LoadingScreen message="Menyiapkan sesi..." />;
+  }
 
   return (
-    <>
+    <View style={[styles.shell, { backgroundColor: colors.background }]}>
       <OfflineIndicator />
       <Stack.Navigator
         screenOptions={{
           headerShown: false,
-          cardStyle: { backgroundColor: Colors.background },
+          cardStyle: { backgroundColor: colors.background },
+          animationEnabled: !reduceMotion,
         }}
       >
         {!authed ? (
@@ -160,18 +254,65 @@ const AppNavigator: React.FC = () => {
         ) : (
           <>
             <Stack.Screen name="Main" component={TabNavigator} />
-            <Stack.Screen name="SOS" component={EmergencyScreen} options={{ presentation: 'modal', cardStyle: { backgroundColor: Colors.dangerFaded } }} />
-            <Stack.Screen name="Emergency" component={EmergencyScreen} options={{ title: 'Darurat' }} />
-            <Stack.Screen name="MountainDetail" component={MountainDetailScreen} options={{ title: 'Detail Gunung' }} />
-            <Stack.Screen name="TripDetail" component={TripDetailScreen} options={{ title: 'Detail Trip' }} />
-            <Stack.Screen name="Settings" component={SettingsScreen} options={{ title: 'Pengaturan' }} />
-            <Stack.Screen name="CheckInOut" component={CheckInOutScreen} options={{ title: 'Check-in/Out' }} />
-            <Stack.Screen name="VerifyIdentity" component={VerifyIdentityScreen} options={{ title: 'Verifikasi Identitas' }} />
+            <Stack.Screen
+              name="SOS"
+              component={EmergencyScreen}
+              options={{ presentation: 'modal' }}
+            />
+            <Stack.Screen name="Emergency" component={EmergencyScreen} />
+            <Stack.Screen
+              name="MountainDetail"
+              component={MountainDetailScreen}
+            />
+            <Stack.Screen name="TripDetail" component={TripDetailScreen} />
+            <Stack.Screen name="Settings" component={SettingsScreen} />
+            <Stack.Screen name="CheckInOut" component={CheckInOutScreen} />
+            <Stack.Screen
+              name="VerifyIdentity"
+              component={VerifyIdentityScreen}
+            />
           </>
         )}
       </Stack.Navigator>
-    </>
+    </View>
   );
 };
+
+const styles = StyleSheet.create({
+  shell: {
+    flex: 1,
+  },
+  tabBar: {
+    flexDirection: 'row',
+    borderTopWidth: 1,
+    paddingTop: 0,
+    paddingHorizontal: Spacing.xs,
+  },
+  tabItem: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 54,
+    paddingTop: 8,
+    paddingBottom: 2,
+    paddingHorizontal: 2,
+    gap: 3,
+    position: 'relative',
+  },
+  activeIndicator: {
+    position: 'absolute',
+    top: 0,
+    left: '24%',
+    right: '24%',
+    height: 2.5,
+    borderBottomLeftRadius: 2,
+    borderBottomRightRadius: 2,
+  },
+  tabLabel: {
+    fontSize: 11,
+    lineHeight: 14,
+    textAlign: 'center',
+  },
+});
 
 export default AppNavigator;
