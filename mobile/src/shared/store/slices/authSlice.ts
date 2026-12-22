@@ -344,6 +344,15 @@ const authSlice = createSlice({
     clearError(state) {
       state.error = null;
     },
+    patchLocalProfile(state, action: PayloadAction<Partial<User>>) {
+      if (state.user) {
+        state.user = {
+          ...state.user,
+          ...action.payload,
+          updatedAt: new Date().toISOString(),
+        };
+      }
+    },
   },
   extraReducers: (builder) => {
     // Login
@@ -497,6 +506,7 @@ export const {
   setBiometricEnabled,
   setRehydrating,
   clearError,
+  patchLocalProfile,
 } = authSlice.actions;
 
 // ── Selectors ───────────────────────────────────────────────────────────────────

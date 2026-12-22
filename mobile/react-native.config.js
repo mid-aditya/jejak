@@ -8,6 +8,7 @@
 // Excluding it from autolinking keeps the Android build resolvable without changing
 // app behavior. Re-enable once a license + compatible tslocationmanager are available.
 module.exports = {
+  assets: ['./src/assets/fonts/'],
   dependencies: {
     'react-native-background-geolocation': {
       platforms: {
